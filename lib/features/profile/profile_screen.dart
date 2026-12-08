@@ -39,7 +39,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final workspace = ref.watch(workspaceProvider);
     final person = workspace.asData?.value.person(session?.id);
     return Scaffold(
-      bottomNavigationBar: const WorkspaceTabs(selected: WorkspaceTab.profile),
       appBar: AppBar(title: const Text('Profile')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),

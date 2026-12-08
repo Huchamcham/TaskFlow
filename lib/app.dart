@@ -24,8 +24,11 @@ import 'features/tasks/task_detail_screen.dart';
 
 final _routerProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefresh();
+  // Detail screens open on the root navigator, full screen above the tab bar.
+  final root = GlobalKey<NavigatorState>(debugLabel: 'root');
   ref.listen(sessionProvider, (_, _) => refresh.update());
   final router = GoRouter(
+    navigatorKey: root,
     initialLocation: '/',
     refreshListenable: refresh,
     redirect: (context, state) {
@@ -48,33 +51,53 @@ final _routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/', builder: (context, state) => const Scaffold(body: LoadingRows())),
       GoRoute(path: '/login', builder: (context, state) => const AuthScreen()),
       GoRoute(path: '/signup', builder: (context, state) => const AuthScreen(signUp: true)),
-      GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
-      GoRoute(
-        path: '/projects', builder: (context, state) => const ProjectsScreen(),
-        routes: [
-          GoRoute(path: 'new', builder: (context, state) => ProjectForm(
-            companyId: state.uri.queryParameters['company'],
-          )),
-          GoRoute(
-            path: ':projectId',
-            builder: (context, state) => ProjectScreen(
-              key: ValueKey(state.pathParameters['projectId']),
-              projectId: state.pathParameters['projectId']!,
+      // The four tabs share one tab bar that stays in place, and each tab keeps its own state.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => _TabShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: '/projects',
+              builder: (context, state) => const ProjectsScreen(),
+              routes: [
+                GoRoute(
+                  path: 'new',
+                  parentNavigatorKey: root,
+                  builder: (context, state) => ProjectForm(companyId: state.uri.queryParameters['company']),
+                ),
+                GoRoute(
+                  path: ':projectId',
+                  parentNavigatorKey: root,
+                  builder: (context, state) => ProjectScreen(
+                    key: ValueKey(state.pathParameters['projectId']),
+                    projectId: state.pathParameters['projectId']!,
+                  ),
+                  routes: [
+                    GoRoute(path: 'edit', parentNavigatorKey: root, builder: (context, state) => ProjectForm(
+                      projectId: state.pathParameters['projectId'],
+                    )),
+                    GoRoute(path: 'members', parentNavigatorKey: root, builder: (context, state) => MembersScreen(
+                      projectId: state.pathParameters['projectId']!,
+                    )),
+                    GoRoute(path: 'tasks/:taskId', parentNavigatorKey: root, builder: (context, state) => TaskDetailScreen(
+                      projectId: state.pathParameters['projectId']!,
+                      taskId: state.pathParameters['taskId']!,
+                      revealComment: state.uri.queryParameters['comment'],
+                    )),
+                  ],
+                ),
+              ],
             ),
-            routes: [
-              GoRoute(path: 'edit', builder: (context, state) => ProjectForm(
-                projectId: state.pathParameters['projectId'],
-              )),
-              GoRoute(path: 'members', builder: (context, state) => MembersScreen(
-                projectId: state.pathParameters['projectId']!,
-              )),
-              GoRoute(path: 'tasks/:taskId', builder: (context, state) => TaskDetailScreen(
-                projectId: state.pathParameters['projectId']!,
-                taskId: state.pathParameters['taskId']!,
-                revealComment: state.uri.queryParameters['comment'],
-              )),
-            ],
-          ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/my-tasks', builder: (context, state) => const MyTasksScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
+          ]),
         ],
       ),
       GoRoute(
@@ -88,8 +111,6 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/calendar', builder: (context, state) => const CalendarScreen()),
       GoRoute(path: '/search', builder: (context, state) => const SearchScreen()),
-      GoRoute(path: '/my-tasks', builder: (context, state) => const MyTasksScreen()),
-      GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
     ],
   );
   ref.onDispose(() {
@@ -98,6 +119,22 @@ final _routerProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
+
+class _TabShell extends StatelessWidget {
+  const _TabShell({required this.shell});
+
+  final StatefulNavigationShell shell;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: shell,
+    bottomNavigationBar: WorkspaceTabs(
+      selected: WorkspaceTab.values[shell.currentIndex],
+      // Tapping the current tab again returns it to its first screen.
+      onSelect: (tab) => shell.goBranch(tab.index, initialLocation: tab.index == shell.currentIndex),
+    ),
+  );
+}
 
 class _RouterRefresh extends ChangeNotifier {
   void update() => notifyListeners();

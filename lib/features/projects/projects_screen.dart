@@ -22,7 +22,6 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     final userId = ref.watch(sessionProvider).value?.id;
     final person = ref.watch(workspaceProvider).asData?.value.person(userId);
     return Scaffold(
-      bottomNavigationBar: const WorkspaceTabs(selected: WorkspaceTab.projects),
       appBar: AppBar(
         automaticallyImplyLeading: false,
         title: const Wordmark(),
@@ -129,8 +128,8 @@ class _WorkspaceSummary extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(gradient: LinearGradient(
           begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: dark ? const [Color(0xFF3A2A68), Color(0xFF302452)]
-              : const [Color(0xFF5133C4), Color(0xFF6541D0)],
+          colors: dark ? const [Color(0xFF4A3700), Color(0xFF3A2B00)]
+              : const [Color(0xFF6E4A00), Color(0xFF946400)],
         )),
         child: Stack(children: [
           Positioned(
@@ -148,14 +147,14 @@ class _WorkspaceSummary extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('$active ${active == 1 ? 'open task' : 'open tasks'}', style: theme.textTheme.headlineMedium?.copyWith(color: Colors.white)),
               const SizedBox(height: 4),
-              Text('$completed of $total completed across active projects', style: const TextStyle(color: Color(0xFFF2EAFF))),
+              Text('$completed of $total completed across active projects', style: const TextStyle(color: Color(0xFFFFF1CC))),
               const SizedBox(height: 14),
               LinearProgressIndicator(
                 value: completed / total,
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(16),
                 backgroundColor: Colors.white.withValues(alpha: 0.22),
-                color: const Color(0xFFE1D4FF),
+                color: const Color(0xFFFFD54F),
                 semanticsLabel: 'Workspace task progress',
               ),
             ]),

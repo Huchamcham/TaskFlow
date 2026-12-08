@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import 'workspace/workspace.dart';
 import 'workspace/workspace_provider.dart';
@@ -17,14 +16,15 @@ enum WorkspaceTab {
 }
 
 class WorkspaceTabs extends StatelessWidget {
-  const WorkspaceTabs({super.key, required this.selected});
+  const WorkspaceTabs({super.key, required this.selected, required this.onSelect});
 
   final WorkspaceTab selected;
+  final ValueChanged<WorkspaceTab> onSelect;
 
   @override
   Widget build(BuildContext context) => NavigationBar(
     selectedIndex: selected.index,
-    onDestinationSelected: (index) => context.go(WorkspaceTab.values[index].route),
+    onDestinationSelected: (index) => onSelect(WorkspaceTab.values[index]),
     destinations: const [
       NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
       NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder_rounded), label: 'Projects'),

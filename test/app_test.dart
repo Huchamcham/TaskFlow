@@ -175,6 +175,9 @@ void main() {
     await _tapTab(tester, 'Home');
 
     final draft = find.text('Check the release date with Sam');
+    await tester.scrollUntilVisible(draft, 200, scrollable: find.byType(Scrollable).first);
+    await Scrollable.ensureVisible(tester.element(draft), alignment: 0.5);
+    await tester.pumpAndSettle();
     expect(draft, findsOneWidget);
     await tester.tap(draft);
     await tester.pumpAndSettle();

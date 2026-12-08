@@ -16,7 +16,6 @@ class MyTasksScreen extends ConsumerWidget {
     final userId = ref.watch(sessionProvider).value?.id;
     final actions = ref.read(workspaceProvider.notifier);
     return Scaffold(
-    bottomNavigationBar: const WorkspaceTabs(selected: WorkspaceTab.tasks),
       appBar: AppBar(title: const Text('My Tasks'), actions: [
         IconButton(tooltip: 'Calendar', onPressed: () => context.push('/calendar'), icon: const Icon(Icons.calendar_month_outlined)),
         IconButton(tooltip: 'Search tasks', onPressed: () => context.push('/search'), icon: const Icon(Icons.search_rounded)),

@@ -52,6 +52,27 @@ class HomeOverview {
       .take(4)
       .toList();
 
+  /// Open tasks I gave to someone else, with work waiting for my review first.
+  late final delegatedTasks = workspace.tasks
+      .where((task) =>
+          !task.isDone &&
+          task.assignedBy == accountId &&
+          task.assigneeId != null &&
+          task.assigneeId != accountId &&
+          activeProjectIds.contains(task.projectId))
+      .toList()
+    ..sort((a, b) {
+      final aReview = a.status == TaskStatus.inReview, bReview = b.status == TaskStatus.inReview;
+      if (aReview != bReview) return aReview ? -1 : 1;
+      final aDue = a.dueDate, bDue = b.dueDate;
+      if (aDue != null && bDue != null) return aDue.compareTo(bDue);
+      if (aDue != null || bDue != null) return aDue == null ? 1 : -1;
+      return a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    });
+
+  late final awaitingReviewCount =
+      delegatedTasks.where((task) => task.status == TaskStatus.inReview).length;
+
   List<Project> _projectsByVisit() {
     final newest = workspace.projectsByDate(archived: false);
     final byId = {for (final project in newest) project.id: project};

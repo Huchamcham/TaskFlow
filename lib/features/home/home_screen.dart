@@ -48,7 +48,6 @@ class HomeScreen extends ConsumerWidget {
           const SizedBox(width: 10),
         ],
       ),
-      bottomNavigationBar: const WorkspaceTabs(selected: WorkspaceTab.home),
       body: accountId == null
           ? const LoadingRows()
           : WorkspaceGate(
@@ -207,6 +206,7 @@ class _DashboardPanel extends StatelessWidget {
         Icons.notifications_active_outlined,
         _attention(context),
       ),
+      HomePanel.delegated => (Icons.assignment_ind_outlined, _delegated(context)),
       HomePanel.drafts => (Icons.edit_note_rounded, _drafts(context)),
       HomePanel.recents => (Icons.history_rounded, _recents(context)),
       HomePanel.projects => (Icons.folder_open_rounded, _projects(context)),
@@ -399,6 +399,41 @@ class _DashboardPanel extends StatelessWidget {
             );
           },
         ),
+      ],
+    );
+  }
+
+  Widget _delegated(BuildContext context) {
+    final tasks = overview.delegatedTasks;
+    final waiting = overview.awaitingReviewCount;
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _PanelNote(
+          tasks.isEmpty
+              ? 'Tasks you assign to teammates will appear here.'
+              : waiting == 0
+                  ? '${tasks.length} open ${tasks.length == 1 ? 'task' : 'tasks'} with your teammates'
+                  : '$waiting waiting for your review',
+        ),
+        for (final task in tasks.take(5))
+          _HomeRow(
+            leading: Icon(
+              task.status == TaskStatus.inReview ? Icons.rate_review_rounded : Icons.person_outline_rounded,
+              size: 20,
+              color: task.status == TaskStatus.inReview ? colors.primary : null,
+            ),
+            title: task.title,
+            subtitle: [
+              overview.workspace.person(task.assigneeId)?.displayName ?? 'Teammate',
+              if (task.status == TaskStatus.inReview) 'Ready for review' else task.status.label,
+              if (overview.workspace.project(task.projectId) case final project?) project.name,
+            ].join(' · '),
+            onTap: () => _openTask(context, task),
+          ),
+        if (tasks.length > 5)
+          _PanelNote('And ${tasks.length - 5} more. Search by assignee to see them all.'),
       ],
     );
   }

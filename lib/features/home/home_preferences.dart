@@ -9,6 +9,7 @@ import '../auth/auth_repository.dart';
 
 enum HomePanel {
   attention('Needs your attention'),
+  delegated('Assigned by me'),
   drafts('Draft comments'),
   recents('Recent tasks'),
   projects('Projects'),
