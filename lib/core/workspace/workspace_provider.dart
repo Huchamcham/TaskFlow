@@ -290,4 +290,31 @@ class WorkspaceController extends AsyncNotifier<Workspace> {
   Future<String?> addProjectMember(String projectId, String userId) => _mutate(
     Operation.addProjectMember, {'p_project_id': projectId, 'p_user_id': userId},
   );
+
+  // Labels ------------------------------------------------------------------
+
+  Future<String> addLabel(String projectId, String name, LabelColor color) async =>
+      (await _mutate(Operation.addLabel, {'p_project_id': projectId, 'p_name': name, 'p_color': color.name}))!;
+
+  Future<void> updateLabel(String id, String name, LabelColor color) => _mutate(
+    Operation.updateLabel, {'p_id': id, 'p_name': name, 'p_color': color.name},
+  );
+
+  Future<void> deleteLabel(String id) => _mutate(Operation.deleteLabel, {'p_id': id});
+
+  Future<void> setTaskLabels(String taskId, Set<String> labelIds) => _mutate(
+    Operation.setTaskLabels, {'p_task_id': taskId, 'p_label_ids': labelIds.toList()},
+    optimistic: (workspace) => Workspace(
+      people: workspace.people, projects: workspace.projects, memberships: workspace.memberships,
+      sections: workspace.sections, tasks: workspace.tasks, comments: workspace.comments,
+      invites: workspace.invites, companies: workspace.companies, branches: workspace.branches,
+      departments: workspace.departments, companyMembers: workspace.companyMembers,
+      companyInvites: workspace.companyInvites, companyLinks: workspace.companyLinks,
+      labels: workspace.labels,
+      taskLabels: List.unmodifiable([
+        ...workspace.taskLabels.where((link) => link.taskId != taskId),
+        for (final id in labelIds) TaskLabel(taskId, id),
+      ]),
+    ),
+  );
 }

@@ -37,7 +37,11 @@ enum Operation {
   updateCompanyMember('tf_update_company_member'),
   removeCompanyMember('tf_remove_company_member'),
   setProjectCompany('tf_set_project_company'),
-  addProjectMember('tf_add_project_member');
+  addProjectMember('tf_add_project_member'),
+  addLabel('tf_add_label'),
+  updateLabel('tf_update_label'),
+  deleteLabel('tf_delete_label'),
+  setTaskLabels('tf_set_task_labels');
 
   const Operation(this.rpc);
 

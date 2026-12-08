@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/ui.dart';
 import '../../core/workspace/workspace.dart';
+import '../labels/labels.dart';
 
 class TaskTile extends StatelessWidget {
   const TaskTile({
@@ -45,6 +46,7 @@ class TaskTile extends StatelessWidget {
               if (task.dueDate != null) DueLabel(date: task.dueDate!, completed: task.isDone),
               if (children.isNotEmpty)
                 _MetaLabel(icon: Icons.checklist_rounded, label: '${children.where((child) => child.isDone).length}/${children.length}'),
+              for (final label in workspace.labelsOfTask(task.id)) LabelChip(label, dense: true),
             ]),
           ],
         )),

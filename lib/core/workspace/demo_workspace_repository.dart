@@ -67,6 +67,10 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
       Operation.removeCompanyMember => data.removeCompanyMember(p),
       Operation.setProjectCompany => data.setProjectCompany(p),
       Operation.addProjectMember => data.addProjectMember(p),
+      Operation.addLabel => data.addLabel(id, p),
+      Operation.updateLabel => data.updateLabel(p),
+      Operation.deleteLabel => data.deleteLabel(p['p_id'] as String),
+      Operation.setTaskLabels => data.setTaskLabels(p),
     };
     await _preferences.write(storageKey, jsonEncode(data.json));
     return result;
@@ -125,7 +129,7 @@ class _DemoData {
         .map((task) => task['id'])
         .toSet();
     _rows('comments').removeWhere((comment) => taskIds.contains(comment['task_id']));
-    for (final table in ['project_members', 'project_invites', 'sections', 'tasks']) {
+    for (final table in ['project_members', 'project_invites', 'sections', 'tasks', 'labels', 'task_labels']) {
       _rows(table).removeWhere((row) => row['project_id'] == id);
     }
     _rows('projects').removeWhere((project) => project['id'] == id);
@@ -255,6 +259,7 @@ class _DemoData {
         .toSet()..add(id);
     _rows('tasks').removeWhere((task) => ids.contains(task['id']));
     _rows('comments').removeWhere((comment) => ids.contains(comment['task_id']));
+    _rows('task_labels').removeWhere((link) => ids.contains(link['task_id']));
     return null;
   }
 
@@ -592,5 +597,50 @@ class _DemoData {
     if (members.any((row) => row['project_id'] == projectId && row['user_id'] == userId)) return 'already_member';
     members.add({'project_id': projectId, 'user_id': userId, 'role': 'member'});
     return 'added';
+  }
+
+  // Labels ------------------------------------------------------------------
+
+  void _uniqueLabel(String projectId, String name, [String? exceptId]) {
+    if (_rows('labels').any((row) => row['project_id'] == projectId && row['id'] != exceptId &&
+        (row['name'] as String).toLowerCase() == name.trim().toLowerCase())) {
+      throw const WorkspaceException('A label with this name already exists in this project.');
+    }
+  }
+
+  String addLabel(String id, Json p) {
+    final projectId = p['p_project_id'] as String;
+    _byId('projects', projectId);
+    _uniqueLabel(projectId, p['p_name'] as String);
+    _rows('labels').add({'id': id, 'project_id': projectId, 'name': (p['p_name'] as String).trim(), 'color': p['p_color']});
+    return id;
+  }
+
+  String? updateLabel(Json p) {
+    final label = _byId('labels', p['p_id'] as String);
+    _uniqueLabel(label['project_id'] as String, p['p_name'] as String, label['id'] as String);
+    label..['name'] = (p['p_name'] as String).trim()..['color'] = p['p_color'];
+    return null;
+  }
+
+  String? deleteLabel(String id) {
+    _rows('labels').remove(_byId('labels', id));
+    _rows('task_labels').removeWhere((link) => link['label_id'] == id);
+    return null;
+  }
+
+  String? setTaskLabels(Json p) {
+    final task = _byId('tasks', p['p_task_id'] as String);
+    final wanted = (p['p_label_ids'] as List<dynamic>).cast<String>().toSet();
+    for (final id in wanted) {
+      if (_byId('labels', id)['project_id'] != task['project_id']) {
+        throw const WorkspaceException('Choose labels from this project.');
+      }
+    }
+    _rows('task_labels').removeWhere((link) => link['task_id'] == task['id']);
+    _rows('task_labels').addAll([
+      for (final id in wanted) {'project_id': task['project_id'], 'task_id': task['id'], 'label_id': id},
+    ]);
+    return null;
   }
 }

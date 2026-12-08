@@ -86,6 +86,18 @@ Json demoSeed(DateTime now) {
       },
     ],
     'project_invites': [],
+    'labels': [
+      {'id': 'label-urgent', 'project_id': 'launch', 'name': 'Urgent', 'color': 'red'},
+      {'id': 'label-design', 'project_id': 'launch', 'name': 'Design', 'color': 'purple'},
+      {'id': 'label-copy', 'project_id': 'launch', 'name': 'Copywriting', 'color': 'teal'},
+      {'id': 'label-a11y', 'project_id': 'site', 'name': 'Accessibility', 'color': 'green'},
+    ],
+    'task_labels': [
+      {'project_id': 'launch', 'task_id': 'announce', 'label_id': 'label-copy'},
+      {'project_id': 'launch', 'task_id': 'announce', 'label_id': 'label-urgent'},
+      {'project_id': 'launch', 'task_id': 'visuals', 'label_id': 'label-design'},
+      {'project_id': 'site', 'task_id': 'access', 'label_id': 'label-a11y'},
+    ],
     'companies': [
       {'id': 'northwind', 'name': 'Northwind Trading', 'owner_id': demoUserId, 'created_at': ago(30)},
     ],

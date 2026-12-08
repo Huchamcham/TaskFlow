@@ -36,6 +36,11 @@ class HomeScreen extends ConsumerWidget {
         title: const Wordmark(),
         actions: [
           IconButton(
+            tooltip: 'Search tasks',
+            onPressed: () => context.push('/search'),
+            icon: const Icon(Icons.search_rounded),
+          ),
+          IconButton(
             tooltip: 'Customize Home',
             onPressed: preferences?.hasValue == true ? customize : null,
             icon: const Icon(Icons.tune_rounded),

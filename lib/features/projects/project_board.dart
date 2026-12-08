@@ -10,7 +10,11 @@ class ProjectBoard extends StatefulWidget {
   const ProjectBoard({
     super.key, required this.sections, required this.workspace, required this.sectionMenu,
     required this.onOpen, required this.onAdd, required this.onToggle, required this.onMove,
+    this.visible,
   });
+
+  /// When set, only cards that pass are shown.
+  final bool Function(Task)? visible;
 
   final List<Section> sections;
   final Workspace workspace;
@@ -90,7 +94,8 @@ class _ProjectBoardState extends State<ProjectBoard> {
   Widget _column(BuildContext context, int index, double width) {
     final colors = Theme.of(context).colorScheme;
     final section = widget.sections[index];
-    final tasks = widget.workspace.sectionTasks(section.id);
+    final filter = widget.visible;
+    final tasks = widget.workspace.sectionTasks(section.id).where((task) => filter == null || filter(task)).toList();
     return Container(
       decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(19)),
       child: Column(children: [

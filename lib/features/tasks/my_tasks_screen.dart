@@ -17,7 +17,10 @@ class MyTasksScreen extends ConsumerWidget {
     final actions = ref.read(workspaceProvider.notifier);
     return Scaffold(
     bottomNavigationBar: const WorkspaceTabs(selected: WorkspaceTab.tasks),
-      appBar: AppBar(title: const Text('My Tasks')),
+      appBar: AppBar(title: const Text('My Tasks'), actions: [
+        IconButton(tooltip: 'Search tasks', onPressed: () => context.push('/search'), icon: const Icon(Icons.search_rounded)),
+        const SizedBox(width: 8),
+      ]),
       body: WorkspaceGate(builder: (workspace) {
         final today = calendarDay(DateTime.now());
         final groups = <String, List<Task>>{'Overdue': [], 'Due today': [], 'Upcoming': [], 'No due date': []};

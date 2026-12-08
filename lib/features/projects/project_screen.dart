@@ -9,6 +9,7 @@ import '../../core/workspace/workspace_provider.dart';
 import '../auth/auth_repository.dart';
 import '../home/home_preferences.dart';
 import '../tasks/quick_task_sheet.dart';
+import '../tasks/task_filter.dart';
 import '../tasks/task_tile.dart';
 import 'project_board.dart';
 
@@ -26,6 +27,8 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   bool _showCompleted = false;
   bool _visitSaved = false;
   final _collapsed = <String>{};
+  TaskFilter _filter = const TaskFilter();
+  bool _searching = false;
 
   String get _route => '/projects/${widget.projectId}';
   String get _viewKey => 'taskflow.view.${widget.projectId}';
@@ -50,6 +53,16 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     if (_board == board) return;
     setState(() { _board = board; _pickedView = true; });
     await tryAction(context, () => ref.read(preferencesProvider).write(_viewKey, board ? 'board' : 'list'));
+  }
+
+  Future<void> _openFilters(Workspace workspace) async {
+    final people = workspace.projectMembers(widget.projectId)
+        .map((member) => workspace.person(member.userId))
+        .nonNulls
+        .toList();
+    final result = await showTaskFilterSheet(context,
+      filter: _filter, people: people, labels: workspace.projectLabels(widget.projectId));
+    if (result != null && mounted) setState(() => _filter = result);
   }
 
   void _openTask(String id) => context.push('$_route/tasks/$id');
@@ -178,7 +191,34 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
               selected: {_board}, onSelectionChanged: (selection) => _selectView(selection.single),
             ),
             TextButton.icon(onPressed: _addSection, icon: const Icon(Icons.add), label: const Text('Section')),
+            if (!_searching)
+              Badge(
+                isLabelVisible: _filter.count > 0,
+                label: Text('${_filter.count}'),
+                child: IconButton(
+                  tooltip: 'Search and filter',
+                  onPressed: () => setState(() => _searching = true),
+                  icon: const Icon(Icons.search_rounded),
+                ),
+              ),
           ]),
+          if (_searching) ...[
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(child: TaskSearchBar(
+                filter: _filter,
+                autofocus: _filter.isEmpty,
+                hint: 'Search this project',
+                onChanged: (filter) => setState(() => _filter = filter),
+                onOpenFilters: () => _openFilters(workspace),
+              )),
+              IconButton(
+                tooltip: 'Close search',
+                onPressed: () => setState(() { _searching = false; _filter = const TaskFilter(); }),
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ]),
+          ],
         ]),
       ),
       if (!_board)
@@ -198,6 +238,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
           onAdd: (id) => _quickAdd(sections, id),
           onToggle: (id, done) => tryAction(context, () => _actions.toggleTask(id, done)),
           onMove: (id, sectionId, beforeId) => tryAction(context, () => _actions.moveTask(id, sectionId, beforeId: beforeId)),
+          visible: _filter.isEmpty ? null : (task) => _filter.matches(task, workspace),
         ) : _sectionList(sections, workspace)),
     ]);
   }
@@ -210,7 +251,10 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
       children: [for (final (index, section) in sections.indexed)
         _SectionList(
           section: section, workspace: workspace, menu: _sectionMenu(section, index, sections.length),
-          expanded: !_collapsed.contains(section.id), showCompleted: _showCompleted,
+          expanded: !_collapsed.contains(section.id) || !_filter.isEmpty,
+          // A filter on status decides for itself whether done tasks show.
+          showCompleted: _showCompleted || _filter.statuses.isNotEmpty || _filter.query.trim().isNotEmpty,
+          visible: _filter.isEmpty ? null : (task) => _filter.matches(task, workspace),
           toggle: () => setState(() {
             if (!_collapsed.remove(section.id)) _collapsed.add(section.id);
           }),
@@ -229,8 +273,10 @@ class _SectionList extends StatelessWidget {
   const _SectionList({
     required this.section, required this.workspace, required this.menu,
     required this.expanded, required this.showCompleted, required this.toggle,
-    required this.onAdd, required this.onOpen, required this.onDone,
+    required this.onAdd, required this.onOpen, required this.onDone, this.visible,
   });
+
+  final bool Function(Task)? visible;
 
   final Section section;
   final Workspace workspace;
@@ -245,7 +291,8 @@ class _SectionList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final tasks = workspace.sectionTasks(section.id);
+    final filter = this.visible;
+    final tasks = workspace.sectionTasks(section.id).where((task) => filter == null || filter(task)).toList();
     final visible = showCompleted ? tasks : tasks.where((task) => !task.isDone).toList();
     return Padding(
       padding: const EdgeInsets.only(bottom: 13),
@@ -275,7 +322,7 @@ class _SectionList extends StatelessWidget {
           if (visible.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(28, 5, 0, 5),
-              child: Text(tasks.isEmpty ? 'No tasks yet' : 'All tasks completed', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+              child: Text(filter != null ? 'No matching tasks' : tasks.isEmpty ? 'No tasks yet' : 'All tasks completed', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
             ),
           for (final task in visible) ...[
             const SizedBox(height: 6),

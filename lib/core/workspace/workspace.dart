@@ -381,6 +381,36 @@ class CompanyLink {
   bool isExpired(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
 }
 
+enum LabelColor { red, orange, yellow, green, teal, blue, purple, pink, grey;
+  static LabelColor fromKey(String? key) =>
+      values.where((color) => color.name == key).firstOrNull ?? LabelColor.blue;
+}
+
+class Label {
+  const Label(this.id, this.projectId, this.name, this.color);
+
+  factory Label.fromJson(Json json) => Label(
+    json['id'] as String,
+    json['project_id'] as String,
+    json['name'] as String,
+    LabelColor.fromKey(json['color'] as String?),
+  );
+
+  final String id;
+  final String projectId;
+  final String name;
+  final LabelColor color;
+}
+
+class TaskLabel {
+  const TaskLabel(this.taskId, this.labelId);
+
+  factory TaskLabel.fromJson(Json json) => TaskLabel(json['task_id'] as String, json['label_id'] as String);
+
+  final String taskId;
+  final String labelId;
+}
+
 class Workspace {
   const Workspace({
     this.people = const [],
@@ -396,6 +426,8 @@ class Workspace {
     this.companyMembers = const [],
     this.companyInvites = const [],
     this.companyLinks = const [],
+    this.labels = const [],
+    this.taskLabels = const [],
   });
 
   factory Workspace.fromJson(Json json) => Workspace(
@@ -412,6 +444,8 @@ class Workspace {
     companyMembers: rows(json, 'company_members', CompanyMember.fromJson),
     companyInvites: rows(json, 'company_invites', CompanyInvite.fromJson),
     companyLinks: rows(json, 'company_invite_links', CompanyLink.fromJson),
+    labels: rows(json, 'labels', Label.fromJson),
+    taskLabels: rows(json, 'task_labels', TaskLabel.fromJson),
   );
 
   final List<Person> people;
@@ -427,6 +461,8 @@ class Workspace {
   final List<CompanyMember> companyMembers;
   final List<CompanyInvite> companyInvites;
   final List<CompanyLink> companyLinks;
+  final List<Label> labels;
+  final List<TaskLabel> taskLabels;
 
   Person? person(String? id) => people.where((item) => item.id == id).firstOrNull;
   Project? project(String id) => projects.where((item) => item.id == id).firstOrNull;
@@ -487,7 +523,20 @@ class Workspace {
     companyMembers: companyMembers,
     companyInvites: companyInvites,
     companyLinks: companyLinks,
+    labels: labels,
+    taskLabels: taskLabels,
   );
+
+  List<Label> projectLabels(String projectId) => labels
+      .where((label) => label.projectId == projectId)
+      .toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  List<Label> labelsOfTask(String taskId) {
+    final ids = taskLabels.where((link) => link.taskId == taskId).map((link) => link.labelId).toSet();
+    return labels.where((label) => ids.contains(label.id)).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
 
   Company? company(String? id) => companies.where((item) => item.id == id).firstOrNull;
   Branch? branch(String? id) => branches.where((item) => item.id == id).firstOrNull;

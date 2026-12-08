@@ -28,9 +28,9 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         title: const Wordmark(),
         actions: [
           IconButton(
-            tooltip: 'Companies',
-            onPressed: () => context.push('/companies'),
-            icon: const Icon(Icons.business_outlined),
+            tooltip: 'Search tasks',
+            onPressed: () => context.push('/search'),
+            icon: const Icon(Icons.search_rounded),
           ),
           IconButton(
             tooltip: 'Your profile',

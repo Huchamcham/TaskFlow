@@ -8,6 +8,7 @@ import '../../core/ui.dart';
 import '../../core/workspace/workspace.dart';
 import '../../core/workspace/workspace_provider.dart';
 import '../home/home_preferences.dart';
+import '../labels/labels.dart';
 import 'task_discussion.dart';
 
 class TaskDetailScreen extends StatelessWidget {
@@ -247,6 +248,8 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             ),
             const SizedBox(height: 14),
             _properties(),
+            const SizedBox(height: 14),
+            _labels(),
             if (task.parentId == null) ...[
               const SizedBox(height: 23),
               SubtaskList(task: task, workspace: widget.workspace),
@@ -272,6 +275,20 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
         Semantics(liveRegion: true, child: Text('Saved', style: TextStyle(color: theme.colorScheme.onSurfaceVariant))),
       if (_failure != null && _pending['title'] != '')
         TextButton(onPressed: _savePending, child: const Text('Retry save')),
+    ]);
+  }
+
+  Widget _labels() {
+    final labels = widget.workspace.labelsOfTask(widget.task.id);
+    void open() => showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, useSafeArea: true,
+      builder: (_) => TaskLabelsSheet(task: widget.task),
+    );
+    return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      for (final label in labels) LabelChip(label),
+      labels.isEmpty
+          ? OutlinedButton.icon(onPressed: _deleting ? null : open, icon: const Icon(Icons.label_outline_rounded), label: const Text('Add labels'))
+          : IconButton(tooltip: 'Edit labels', onPressed: _deleting ? null : open, icon: const Icon(Icons.edit_outlined)),
     ]);
   }
 

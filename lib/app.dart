@@ -14,6 +14,7 @@ import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/members/members_screen.dart';
 import 'features/profile/profile_screen.dart';
+import 'features/search/search_screen.dart';
 import 'features/projects/project_form.dart';
 import 'features/projects/project_screen.dart';
 import 'features/projects/projects_screen.dart';
@@ -84,6 +85,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
           )),
         ],
       ),
+      GoRoute(path: '/search', builder: (context, state) => const SearchScreen()),
       GoRoute(path: '/my-tasks', builder: (context, state) => const MyTasksScreen()),
       GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
     ],

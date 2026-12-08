@@ -33,6 +33,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
             ? 'The company owner must stay in the company.'
             : 'The project owner must stay in the project.',
         'TF006' => 'This invite code is invalid or has expired.',
+        'TF008' => 'A label with this name already exists in this project.',
         'TF007' => 'Only people in this project\'s company can be added.',
         // Access errors raised by the workspace API carry a readable reason.
         '42501' => error.message.startsWith('permission denied')

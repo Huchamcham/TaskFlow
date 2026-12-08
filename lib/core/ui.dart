@@ -156,7 +156,13 @@ class Wordmark extends StatelessWidget {
           ink: theme.colorScheme.onPrimary,
         ),
         const SizedBox(width: 10),
-        Text('TaskFlow', style: large ? theme.textTheme.headlineMedium : theme.textTheme.titleLarge),
+        Flexible(child: Text(
+          'TaskFlow',
+          maxLines: 1,
+          overflow: TextOverflow.fade,
+          softWrap: false,
+          style: large ? theme.textTheme.headlineMedium : theme.textTheme.titleLarge,
+        )),
       ],
     );
   }
