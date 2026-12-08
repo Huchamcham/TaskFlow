@@ -10,11 +10,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  file_picker: ^13.5.0
   flutter_riverpod: 3.5.0
   go_router: 18.1.5
   material_ui: ^1.12.0
   shared_preferences: 2.5.6
   supabase_flutter: 2.18.3
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

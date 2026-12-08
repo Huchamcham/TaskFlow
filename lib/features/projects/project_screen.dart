@@ -30,6 +30,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   final _collapsed = <String>{};
   TaskFilter _filter = const TaskFilter();
   bool _searching = false;
+  bool _canEdit = true;
 
   String get _route => '/projects/${widget.projectId}';
   String get _viewKey => 'taskflow.view.${widget.projectId}';
@@ -111,7 +112,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     }
   }
 
-  Widget _sectionMenu(Section section, int index, int count) => PopupMenuButton<_SectionAction>(
+  Widget _sectionMenu(Section section, int index, int count) => !_canEdit ? const SizedBox.shrink() : PopupMenuButton<_SectionAction>(
     tooltip: 'Options for ${section.name}',
     onSelected: (action) => _changeSection(action, section),
     itemBuilder: (context) => [
@@ -134,6 +135,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     }
     final sections = workspace?.projectSections(widget.projectId) ?? [];
     final userId = ref.watch(sessionProvider).value?.id;
+    _canEdit = workspace?.canEdit(widget.projectId, userId) ?? false;
     return Scaffold(
       appBar: AppBar(title: Text(project?.name ?? 'Project'), actions: [
         if (project != null) ...[
@@ -160,7 +162,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
         }
         return _projectBody(project, sections, data);
       }),
-      floatingActionButton: project == null || sections.isEmpty ? null : FloatingActionButton.extended(
+      floatingActionButton: project == null || sections.isEmpty || !_canEdit ? null : FloatingActionButton.extended(
         heroTag: 'create-task',
         onPressed: () => _quickAdd(sections, sections.first.id),
         icon: const Icon(Icons.add_rounded), label: const Text('New task'),
@@ -193,7 +195,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
               ],
               selected: {_view}, onSelectionChanged: (selection) => _selectView(selection.single),
             ),
-            TextButton.icon(onPressed: _addSection, icon: const Icon(Icons.add), label: const Text('Section')),
+            if (_canEdit) TextButton.icon(onPressed: _addSection, icon: const Icon(Icons.add), label: const Text('Section')),
             if (!_searching)
               Badge(
                 isLabelVisible: _filter.count > 0,
@@ -244,6 +246,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
           onToggle: (task, done) => tryAction(context, () => _actions.toggleTask(task.id, done)),
         )
         : _view == _ProjectView.board ? ProjectBoard(
+          readOnly: !_canEdit,
           sections: sections, workspace: workspace, sectionMenu: _sectionMenu,
           onOpen: _openTask,
           onAdd: (id) => _quickAdd(sections, id),
@@ -269,7 +272,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
           toggle: () => setState(() {
             if (!_collapsed.remove(section.id)) _collapsed.add(section.id);
           }),
-          onAdd: () => _quickAdd(sections, section.id), onOpen: _openTask,
+          onAdd: _canEdit ? () => _quickAdd(sections, section.id) : null, onOpen: _openTask,
           onDone: (id, value) => tryAction(context, () => _actions.toggleTask(id, value)),
         ),
       ],
@@ -296,7 +299,7 @@ class _SectionList extends StatelessWidget {
   final bool expanded;
   final bool showCompleted;
   final VoidCallback toggle;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final ValueChanged<String> onOpen;
   final void Function(String, bool) onDone;
 
@@ -327,7 +330,7 @@ class _SectionList extends StatelessWidget {
               ),
             ),
           )),
-          IconButton(tooltip: 'Add task to ${section.name}', onPressed: onAdd, icon: const Icon(Icons.add_rounded)),
+          if (onAdd != null) IconButton(tooltip: 'Add task to ${section.name}', onPressed: onAdd, icon: const Icon(Icons.add_rounded)),
           menu,
         ]),
         if (expanded) ...[

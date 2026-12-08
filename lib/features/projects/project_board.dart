@@ -11,7 +11,11 @@ class ProjectBoard extends StatefulWidget {
     super.key, required this.sections, required this.workspace, required this.sectionMenu,
     required this.onOpen, required this.onAdd, required this.onToggle, required this.onMove,
     this.visible,
+    this.readOnly = false,
   });
+
+  /// Viewers see the board without add buttons or dragging.
+  final bool readOnly;
 
   /// When set, only cards that pass are shown.
   final bool Function(Task)? visible;
@@ -103,7 +107,8 @@ class _ProjectBoardState extends State<ProjectBoard> {
           padding: const EdgeInsets.only(left: 13),
           child: Row(children: [
             Expanded(child: Text('${section.name} (${tasks.length})', style: Theme.of(context).textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis)),
-            IconButton(tooltip: 'Add task to ${section.name}', onPressed: () => widget.onAdd(section.id), icon: const Icon(Icons.add)),
+            if (!widget.readOnly)
+              IconButton(tooltip: 'Add task to ${section.name}', onPressed: () => widget.onAdd(section.id), icon: const Icon(Icons.add)),
             widget.sectionMenu(section, index, widget.sections.length),
           ]),
         ),
@@ -123,7 +128,7 @@ class _ProjectBoardState extends State<ProjectBoard> {
               constraints: BoxConstraints(minHeight: tasks.isEmpty ? math.max(48.0, constraints.maxHeight - 13) : 48),
               child: Align(
                 alignment: Alignment.topLeft,
-                child: TextButton.icon(
+                child: widget.readOnly ? const SizedBox.shrink() : TextButton.icon(
                   onPressed: () => widget.onAdd(section.id),
                   icon: const Icon(Icons.add_rounded), label: const Text('Add task'),
                 ),
@@ -141,6 +146,7 @@ class _ProjectBoardState extends State<ProjectBoard> {
       onOpen: () => widget.onOpen(task.id),
       onToggle: (done) => widget.onToggle(task.id, done),
     );
+    if (widget.readOnly) return tile;
     return LongPressDraggable<String>(
       data: task.id,
       maxSimultaneousDrags: 1,

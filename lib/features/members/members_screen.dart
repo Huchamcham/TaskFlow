@@ -81,7 +81,12 @@ class _MembersList extends ConsumerWidget {
         children: [
           Text(project.name, style: theme.textTheme.headlineMedium),
           const SizedBox(height: 6),
-          Text('${members.length} ${members.length == 1 ? 'member' : 'members'}', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          Text('${members.length} ${members.length == 1 ? 'person' : 'people'}', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          if (workspace.company(project.companyId) case final company?) ...[
+            const SizedBox(height: 6),
+            Text('Everyone in ${company.name} can also open this project and add tasks.',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          ],
           const SizedBox(height: 16),
           if (_owner) ...[
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -108,10 +113,22 @@ class _MembersList extends ConsumerWidget {
                 contentPadding: EdgeInsets.zero,
                 leading: PersonAvatar(workspace.person(member.userId), radius: 17),
                 title: Text(workspace.person(member.userId)?.displayName ?? 'Teammate'),
-                subtitle: Text(member.isOwner ? 'Owner' : 'Member'),
-                trailing: _owner && !member.isOwner ? IconButton(
-                  tooltip: 'Remove member', icon: const Icon(Icons.person_remove_outlined),
-                  onPressed: () => _remove(context, ref, member),
+                subtitle: Text(member.role == ProjectRole.viewer
+                    ? 'Viewer · can see and comment'
+                    : member.role.label),
+                trailing: _owner && !member.isOwner ? PopupMenuButton<String>(
+                  tooltip: 'Options for ${workspace.person(member.userId)?.displayName ?? 'teammate'}',
+                  onSelected: (action) => action == 'remove'
+                      ? _remove(context, ref, member)
+                      : tryAction(context, () => ref.read(workspaceProvider.notifier).setProjectRole(
+                          project.id, member.userId, action == 'viewer' ? ProjectRole.viewer : ProjectRole.member)),
+                  itemBuilder: (context) => [
+                    if (member.role == ProjectRole.viewer)
+                      const PopupMenuItem(value: 'member', child: Text('Make member (can edit)'))
+                    else
+                      const PopupMenuItem(value: 'viewer', child: Text('Make viewer (see and comment)')),
+                    const PopupMenuItem(value: 'remove', child: Text('Remove from project')),
+                  ],
                 ) : null,
               )),
             ),
@@ -163,6 +180,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
   final _email = TextEditingController();
   bool _busy = false;
   String? _error;
+  ProjectRole _role = ProjectRole.member;
 
   @override
   void dispose() {
@@ -174,7 +192,7 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
     if (_busy || !_form.currentState!.validate()) return;
     setState(() { _busy = true; _error = null; });
     try {
-      final result = await ref.read(workspaceProvider.notifier).invite(widget.projectId, _email.text.trim().toLowerCase());
+      final result = await ref.read(workspaceProvider.notifier).inviteAs(widget.projectId, _email.text.trim().toLowerCase(), _role);
       if (!mounted) return;
       showNotice(context, switch (result) {
         'added' => 'Teammate added to the project.',
@@ -202,6 +220,16 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
         decoration: const InputDecoration(labelText: 'Teammate’s email', counterText: ''),
         validator: (value) => validEmail(value ?? '') ? null : 'Enter a valid email address.',
         onFieldSubmitted: (_) => _invite(),
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<ProjectRole>(
+        initialValue: _role, isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Role'),
+        items: const [
+          DropdownMenuItem(value: ProjectRole.member, child: Text('Member: can add and edit tasks')),
+          DropdownMenuItem(value: ProjectRole.viewer, child: Text('Viewer: can see and comment')),
+        ],
+        onChanged: _busy ? null : (role) => setState(() => _role = role ?? _role),
       ),
       if (_error != null) ...[
         const SizedBox(height: 10),
@@ -250,11 +278,15 @@ class _CompanyPicker extends ConsumerWidget {
               if (workspace.branch(member.branchId) case final branch?) branch.name,
               if (workspace.department(member.departmentId) case final department?) department.name,
             ].join(' · ')),
-            trailing: IconButton(
+            trailing: PopupMenuButton<ProjectRole>(
               tooltip: 'Add to project',
               icon: const Icon(Icons.add_circle_outline_rounded),
-              onPressed: () => tryAction(context,
-                () => ref.read(workspaceProvider.notifier).addProjectMember(project.id, member.userId)),
+              onSelected: (role) => tryAction(context,
+                () => ref.read(workspaceProvider.notifier).addProjectMember(project.id, member.userId, role: role)),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: ProjectRole.member, child: Text('Add as member (can edit)')),
+                PopupMenuItem(value: ProjectRole.viewer, child: Text('Add as viewer (see and comment)')),
+              ],
             ),
           ),
       ],

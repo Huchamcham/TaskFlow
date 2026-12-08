@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -27,12 +28,13 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
       throw WorkspaceException(switch (error.code) {
         'TF001' => 'This item has changed or is no longer available. Refresh and try again.',
         'TF002' => 'A project needs at least one section.',
-        'TF003' => 'That person no longer belongs to this project.',
+        'TF003' => '${error.message}.',
         'TF004' => 'Only one level of subtasks is allowed.',
         'TF005' => error.message.contains('company')
             ? 'The company owner must stay in the company.'
             : 'The project owner must stay in the project.',
         'TF006' => 'This invite code is invalid or has expired.',
+        'TF009' || 'TF010' => '${error.message}.',
         'TF008' => 'A label with this name already exists in this project.',
         'TF007' => 'Only people in this project\'s company can be added.',
         // Access errors raised by the workspace API carry a readable reason.
@@ -42,6 +44,40 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
         '22023' || '23514' || '23503' => 'Check the information you entered and try again.',
         _ => 'Could not save the change. Refresh the workspace and try again.',
       });
+    }
+  }
+
+  static const _bucket = 'task-files';
+
+  @override
+  Future<String> storeFile(String path, Uint8List bytes, String mimeType) async {
+    try {
+      await _client.storage.from(_bucket).uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: mimeType),
+      );
+      return path;
+    } on StorageException catch (error) {
+      throw WorkspaceException(error.statusCode == '413'
+          ? 'Files can be up to 25 MB.'
+          : 'Could not upload the file. Check your connection and try again.');
+    }
+  }
+
+  @override
+  Future<Uri> fileLink(String path) async {
+    try {
+      return Uri.parse(await _client.storage.from(_bucket).createSignedUrl(path, 300));
+    } on StorageException {
+      throw const WorkspaceException('Could not open the file. It may have been removed.');
+    }
+  }
+
+  @override
+  Future<void> removeStoredFile(String path) async {
+    try {
+      await _client.storage.from(_bucket).remove([path]);
+    } on StorageException {
+      throw const WorkspaceException('Could not remove the file. Try again.');
     }
   }
 

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -293,8 +294,8 @@ class WorkspaceController extends AsyncNotifier<Workspace> {
         'p_department_id': companyId == null ? null : departmentId,
       });
 
-  Future<String?> addProjectMember(String projectId, String userId) => _mutate(
-    Operation.addProjectMember, {'p_project_id': projectId, 'p_user_id': userId},
+  Future<String?> addProjectMember(String projectId, String userId, {ProjectRole role = ProjectRole.member}) => _mutate(
+    Operation.addProjectMember, {'p_project_id': projectId, 'p_user_id': userId, 'p_role': role.name},
   );
 
   // Labels ------------------------------------------------------------------
@@ -323,4 +324,78 @@ class WorkspaceController extends AsyncNotifier<Workspace> {
       ]),
     ),
   );
+
+  // Roles, files, and review --------------------------------------------------
+
+  Future<String?> inviteAs(String projectId, String email, ProjectRole role) => _mutate(
+    Operation.inviteAs, {'p_project_id': projectId, 'p_email': email, 'p_role': role.name},
+  );
+
+  Future<void> setProjectRole(String projectId, String userId, ProjectRole role) => _mutate(
+    Operation.setProjectRole, {'p_project_id': projectId, 'p_user_id': userId, 'p_role': role.name},
+  );
+
+  /// Uploads a file and attaches it to a task. Removes the upload if attaching fails.
+  Future<void> attachFile(Task task, FileKind kind, String name, Uint8List bytes) async {
+    final repository = ref.read(workspaceRepositoryProvider);
+    final safeName = name.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
+    final path = '${task.projectId}/${task.id}/${DateTime.now().microsecondsSinceEpoch}-$safeName';
+    final mime = mimeTypeFor(name);
+    await repository.storeFile(path, bytes, mime);
+    try {
+      await _mutate(Operation.addFile, {
+        'p_task_id': task.id, 'p_kind': kind.name, 'p_name': name,
+        'p_path': path, 'p_size': bytes.length, 'p_mime': mime,
+      });
+    } catch (_) {
+      try {
+        await repository.removeStoredFile(path);
+      } catch (_) {
+        // The stored copy is orphaned but private; the original error matters more.
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> removeFile(TaskFile file) async {
+    await ref.read(workspaceRepositoryProvider).removeStoredFile(file.path);
+    await _mutate(Operation.deleteFile, {'p_id': file.id});
+  }
+
+  Future<Uri> fileLink(TaskFile file) => ref.read(workspaceRepositoryProvider).fileLink(file.path);
+
+  Future<void> submitTask(String taskId, String note) => _mutate(
+    Operation.submitTask, {'p_id': taskId, 'p_note': note},
+  );
+
+  Future<void> reviewTask(String taskId, {required bool approve, String note = ''}) => _mutate(
+    Operation.reviewTask, {'p_id': taskId, 'p_approve': approve, 'p_note': note},
+  );
+}
+
+/// A content type from a file's extension, so downloads open in the right app.
+String mimeTypeFor(String name) {
+  final extension = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  return switch (extension) {
+    'pdf' => 'application/pdf',
+    'csv' => 'text/csv',
+    'txt' => 'text/plain',
+    'md' => 'text/markdown',
+    'json' => 'application/json',
+    'png' => 'image/png',
+    'jpg' || 'jpeg' => 'image/jpeg',
+    'gif' => 'image/gif',
+    'webp' => 'image/webp',
+    'svg' => 'image/svg+xml',
+    'doc' => 'application/msword',
+    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'xls' => 'application/vnd.ms-excel',
+    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'ppt' => 'application/vnd.ms-powerpoint',
+    'pptx' => 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'zip' => 'application/zip',
+    'mp4' => 'video/mp4',
+    'mp3' => 'audio/mpeg',
+    _ => 'application/octet-stream',
+  };
 }

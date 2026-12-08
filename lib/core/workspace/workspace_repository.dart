@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'workspace.dart';
 
 enum Operation {
@@ -41,7 +43,13 @@ enum Operation {
   addLabel('tf_add_label'),
   updateLabel('tf_update_label'),
   deleteLabel('tf_delete_label'),
-  setTaskLabels('tf_set_task_labels');
+  setTaskLabels('tf_set_task_labels'),
+  inviteAs('tf_invite_as'),
+  setProjectRole('tf_set_project_role'),
+  addFile('tf_add_file'),
+  deleteFile('tf_delete_file'),
+  submitTask('tf_submit_task'),
+  reviewTask('tf_review_task');
 
   const Operation(this.rpc);
 
@@ -57,6 +65,14 @@ abstract interface class WorkspaceRepository {
 
   /// A task's history, newest first.
   Future<List<ActivityEntry>> activity(String taskId);
+
+  /// Stores a file's bytes and returns its storage path.
+  Future<String> storeFile(String path, Uint8List bytes, String mimeType);
+
+  /// A short-lived link for opening a stored file.
+  Future<Uri> fileLink(String path);
+
+  Future<void> removeStoredFile(String path);
 }
 
 class WorkspaceException implements Exception {

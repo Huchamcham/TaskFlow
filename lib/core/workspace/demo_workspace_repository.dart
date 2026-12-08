@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../../features/auth/auth_repository.dart';
 import '../device_preferences.dart';
@@ -25,6 +26,18 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
 
   @override
   Stream<void> changes(String userId) => const Stream.empty();
+
+  // Demo mode keeps file names and sizes only; there is no server to hold the bytes.
+  @override
+  Future<String> storeFile(String path, Uint8List bytes, String mimeType) async => path;
+
+  @override
+  Future<Uri> fileLink(String path) async => throw const WorkspaceException(
+    'Files open once TaskFlow is connected to Supabase. Demo mode saves only the file name.',
+  );
+
+  @override
+  Future<void> removeStoredFile(String path) async {}
 
   @override
   Future<List<ActivityEntry>> activity(String taskId) async {
@@ -80,6 +93,12 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
       Operation.updateLabel => data.updateLabel(p),
       Operation.deleteLabel => data.deleteLabel(p['p_id'] as String),
       Operation.setTaskLabels => data.setTaskLabels(p),
+      Operation.inviteAs => data.invite(id, p),
+      Operation.setProjectRole => data.setProjectRole(p),
+      Operation.addFile => data.addFile(id, p),
+      Operation.deleteFile => data.deleteFile(p['p_id'] as String),
+      Operation.submitTask => data.submitTask(p),
+      Operation.reviewTask => data.reviewTask(p),
     };
     await _preferences.write(storageKey, jsonEncode(data.json));
     return result;
@@ -138,7 +157,7 @@ class _DemoData {
         .map((task) => task['id'])
         .toSet();
     _rows('comments').removeWhere((comment) => taskIds.contains(comment['task_id']));
-    for (final table in ['project_members', 'project_invites', 'sections', 'tasks', 'labels', 'task_labels']) {
+    for (final table in ['project_members', 'project_invites', 'sections', 'tasks', 'labels', 'task_labels', 'task_files']) {
       _rows(table).removeWhere((row) => row['project_id'] == id);
     }
     _rows('projects').removeWhere((project) => project['id'] == id);
@@ -225,10 +244,34 @@ class _DemoData {
   String? updateTask(Json p) {
     final task = _byId('tasks', p['p_id'] as String);
     final patch = p['p_patch'] as Json;
-    final assignee = patch['assignee_id'];
-    if (assignee != null && !_rows('project_members').any((member) =>
-        member['project_id'] == task['project_id'] && member['user_id'] == assignee)) {
-      throw const WorkspaceException('That person no longer belongs to this project.');
+    final projectId = task['project_id'] as String;
+    _requireEdit(projectId);
+    if (patch.containsKey('assignee_id')) {
+      final assignee = patch['assignee_id'] as String?;
+      if (assignee != null) {
+        final role = _roleOf(projectId, assignee);
+        if (role == null) throw const WorkspaceException('Assign the task to someone in the project or its company.');
+        if (role == 'viewer') throw const WorkspaceException('Viewers cannot be assigned tasks.');
+        final members = _rows('project_members');
+        if (!members.any((row) => row['project_id'] == projectId && row['user_id'] == assignee)) {
+          members.add({'project_id': projectId, 'user_id': assignee, 'role': 'member'});
+        }
+      }
+      task['assigned_by'] = assignee == null
+          ? null
+          : assignee != task['assignee_id'] ? demoUserId : task['assigned_by'];
+    }
+    final status = patch['status'];
+    if (status == 'in_review' && task['status'] != 'in_review') {
+      throw const WorkspaceException('Use Submit for review.');
+    }
+    final reviewed = task['assignee_id'] != null && task['assigned_by'] != null &&
+        task['assignee_id'] != task['assigned_by'];
+    if (status == 'done' && task['status'] != 'done' && reviewed &&
+        task['assigned_by'] != demoUserId && !_isOwner(projectId)) {
+      throw WorkspaceException(task['assignee_id'] == demoUserId
+          ? 'Submit this task for review instead.'
+          : 'Only the person who assigned this task can approve it.');
     }
     final before = Json.of(task);
     task.addAll(patch);
@@ -293,6 +336,7 @@ class _DemoData {
     _rows('comments').removeWhere((comment) => ids.contains(comment['task_id']));
     _rows('task_labels').removeWhere((link) => ids.contains(link['task_id']));
     _rows('task_activity').removeWhere((entry) => ids.contains(entry['task_id']));
+    _rows('task_files').removeWhere((file) => ids.contains(file['task_id']));
     return null;
   }
 
@@ -339,13 +383,12 @@ class _DemoData {
       if (rows.any((row) => row['project_id'] == projectId && row['user_id'] == person['id'])) {
         return 'already_member';
       }
-      rows.add({'project_id': projectId, 'user_id': person['id'], 'role': 'member'});
+      rows.add({'project_id': projectId, 'user_id': person['id'], 'role': p['p_role'] ?? 'member'});
       return 'added';
     }
     final invites = _rows('project_invites');
-    if (!invites.any((row) => row['project_id'] == projectId && row['email'] == email)) {
-      invites.add({'id': id, 'project_id': projectId, 'email': email});
-    }
+    invites.removeWhere((row) => row['project_id'] == projectId && row['email'] == email);
+    invites.add({'id': id, 'project_id': projectId, 'email': email, 'role': p['p_role'] ?? 'member'});
     return 'pending';
   }
 
@@ -628,8 +671,13 @@ class _DemoData {
       throw const WorkspaceException("Only people in this project's company can be added.");
     }
     final members = _rows('project_members');
-    if (members.any((row) => row['project_id'] == projectId && row['user_id'] == userId)) return 'already_member';
-    members.add({'project_id': projectId, 'user_id': userId, 'role': 'member'});
+    final role = p['p_role'] as String? ?? 'member';
+    final existing = members.where((row) => row['project_id'] == projectId && row['user_id'] == userId).firstOrNull;
+    if (existing == null) {
+      members.add({'project_id': projectId, 'user_id': userId, 'role': role});
+    } else if (existing['role'] != 'owner') {
+      existing['role'] = role;
+    }
     return 'added';
   }
 
@@ -724,5 +772,110 @@ class _DemoData {
     task['recurrence'] = null;
     _log(id, 'created');
     _log(task['id'] as String, 'repeated', {'next_task_id': id, 'due': dateKey(due)});
+  }
+
+  // Access, files, and review -----------------------------------------------
+
+  /// A person's role in a project, including "member" through the project's company.
+  String? _roleOf(String projectId, String userId) {
+    final own = _rows('project_members')
+        .where((row) => row['project_id'] == projectId && row['user_id'] == userId)
+        .firstOrNull;
+    if (own != null) return own['role'] as String? ?? 'member';
+    final companyId = _byId('projects', projectId)['company_id'];
+    final inCompany = companyId != null &&
+        _rows('company_members').any((row) => row['company_id'] == companyId && row['user_id'] == userId);
+    return inCompany ? 'member' : null;
+  }
+
+  bool _isOwner(String projectId) => _byId('projects', projectId)['owner_id'] == demoUserId;
+
+  void _requireEdit(String projectId) {
+    final role = _roleOf(projectId, demoUserId);
+    if (role == null) throw const WorkspaceException('Project access required.');
+    if (role == 'viewer') throw const WorkspaceException('Viewers can comment but not change tasks.');
+  }
+
+  String? setProjectRole(Json p) {
+    final projectId = p['p_project_id'] as String;
+    final userId = p['p_user_id'] as String;
+    if (!_isOwner(projectId)) throw const WorkspaceException('Project role does not allow this action.');
+    if (_byId('projects', projectId)['owner_id'] == userId) {
+      throw const WorkspaceException('The project owner must stay in the project.');
+    }
+    final member = _rows('project_members')
+        .where((row) => row['project_id'] == projectId && row['user_id'] == userId)
+        .firstOrNull;
+    if (member == null) throw const WorkspaceException('This person is not in the project.');
+    member['role'] = p['p_role'];
+    if (p['p_role'] == 'viewer') {
+      for (final task in _rows('tasks').where((row) => row['project_id'] == projectId && row['assignee_id'] == userId)) {
+        task..['assignee_id'] = null..['assigned_by'] = null;
+      }
+    }
+    return null;
+  }
+
+  String addFile(String id, Json p) {
+    final task = _byId('tasks', p['p_task_id'] as String);
+    _requireEdit(task['project_id'] as String);
+    if (p['p_kind'] == 'submission' && task['assignee_id'] != demoUserId) {
+      throw const WorkspaceException('Only the assignee can submit completed work.');
+    }
+    _rows('task_files').add({
+      'id': id,
+      'project_id': task['project_id'],
+      'task_id': task['id'],
+      'kind': p['p_kind'],
+      'name': p['p_name'],
+      'path': p['p_path'],
+      'size_bytes': p['p_size'],
+      'mime_type': p['p_mime'],
+      'uploaded_by': demoUserId,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    _log(task['id'] as String, 'file_added', {'name': p['p_name'], 'kind': p['p_kind']});
+    return id;
+  }
+
+  String? deleteFile(String id) {
+    final file = _byId('task_files', id);
+    _rows('task_files').remove(file);
+    _log(file['task_id'] as String, 'file_removed', {'name': file['name'], 'kind': file['kind']});
+    return file['path'] as String;
+  }
+
+  String? submitTask(Json p) {
+    final task = _byId('tasks', p['p_id'] as String);
+    if (task['assignee_id'] != demoUserId) throw const WorkspaceException('Only the assignee can submit this task.');
+    if (task['status'] == 'in_review' || task['status'] == 'done') {
+      throw const WorkspaceException('This task is already submitted.');
+    }
+    if (task['requires_submission'] == true &&
+        !_rows('task_files').any((file) => file['task_id'] == task['id'] && file['kind'] == 'submission')) {
+      throw const WorkspaceException('Upload your completed file before submitting.');
+    }
+    task['status'] = 'in_review';
+    final note = (p['p_note'] as String? ?? '').trim();
+    if (note.isNotEmpty) addComment('local-${DateTime.now().microsecondsSinceEpoch}-note', {'p_id': task['id'], 'p_body': note});
+    _log(task['id'] as String, 'submitted');
+    return null;
+  }
+
+  String? reviewTask(Json p) {
+    final task = _byId('tasks', p['p_id'] as String);
+    if (task['assigned_by'] != demoUserId && !_isOwner(task['project_id'] as String)) {
+      throw const WorkspaceException('Only the person who assigned this task can review it.');
+    }
+    if (task['status'] != 'in_review') throw const WorkspaceException('This task is not waiting for review.');
+    final approve = p['p_approve'] as bool;
+    final note = (p['p_note'] as String? ?? '').trim();
+    if (!approve && note.isEmpty) throw const WorkspaceException('Say what needs to change.');
+    task['status'] = approve ? 'done' : 'in_progress';
+    task['completed_at'] = approve ? DateTime.now().toUtc().toIso8601String() : null;
+    if (note.isNotEmpty) addComment('local-${DateTime.now().microsecondsSinceEpoch}-note', {'p_id': task['id'], 'p_body': note});
+    _log(task['id'] as String, approve ? 'approved' : 'returned');
+    if (approve) _repeat(task);
+    return null;
   }
 }

@@ -3,6 +3,7 @@ typedef Json = Map<String, dynamic>;
 enum TaskStatus {
   todo('To do', 'todo'),
   inProgress('In progress', 'in_progress'),
+  inReview('In review', 'in_review'),
   done('Done', 'done');
 
   const TaskStatus(this.label, this.key);
@@ -118,18 +119,84 @@ class Project {
   final String? departmentId;
 }
 
+enum ProjectRole {
+  owner('Owner'),
+  member('Member'),
+  viewer('Viewer');
+
+  const ProjectRole(this.label);
+  final String label;
+
+  bool get canEdit => this != ProjectRole.viewer;
+
+  static ProjectRole fromKey(String? key) =>
+      values.where((role) => role.name == key).firstOrNull ?? ProjectRole.member;
+}
+
 class Membership {
-  const Membership(this.projectId, this.userId, {required this.isOwner});
+  const Membership(this.projectId, this.userId, {this.role = ProjectRole.member});
 
   factory Membership.fromJson(Json json) => Membership(
     json['project_id'] as String,
     json['user_id'] as String,
-    isOwner: json['role'] == 'owner',
+    role: ProjectRole.fromKey(json['role'] as String?),
   );
 
   final String projectId;
   final String userId;
-  final bool isOwner;
+  final ProjectRole role;
+
+  bool get isOwner => role == ProjectRole.owner;
+}
+
+enum FileKind {
+  brief('Files from the assigner'),
+  submission('Completed work');
+
+  const FileKind(this.label);
+  final String label;
+}
+
+class TaskFile {
+  const TaskFile({
+    required this.id,
+    required this.taskId,
+    required this.kind,
+    required this.name,
+    required this.path,
+    required this.sizeBytes,
+    required this.mimeType,
+    required this.createdAt,
+    this.uploadedBy,
+  });
+
+  factory TaskFile.fromJson(Json json) => TaskFile(
+    id: json['id'] as String,
+    taskId: json['task_id'] as String,
+    kind: json['kind'] == 'submission' ? FileKind.submission : FileKind.brief,
+    name: json['name'] as String,
+    path: json['path'] as String,
+    sizeBytes: (json['size_bytes'] as num?)?.toInt() ?? 0,
+    mimeType: json['mime_type'] as String? ?? 'application/octet-stream',
+    createdAt: DateTime.parse(json['created_at'] as String),
+    uploadedBy: json['uploaded_by'] as String?,
+  );
+
+  final String id;
+  final String taskId;
+  final FileKind kind;
+  final String name;
+  final String path;
+  final int sizeBytes;
+  final String mimeType;
+  final DateTime createdAt;
+  final String? uploadedBy;
+
+  String get sizeLabel {
+    if (sizeBytes < 1024) return '$sizeBytes B';
+    if (sizeBytes < 1024 * 1024) return '${(sizeBytes / 1024).toStringAsFixed(0)} KB';
+    return '${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
 }
 
 class Section {
@@ -163,6 +230,8 @@ class Task {
     required this.position,
     required this.completedAt,
     this.recurrence,
+    this.assignedBy,
+    this.requiresSubmission = false,
   });
 
   factory Task.fromJson(Json json) => Task(
@@ -179,6 +248,8 @@ class Task {
     position: (json['position'] as num).toDouble(),
     completedAt: parseDate(json['completed_at'] as String?),
     recurrence: Recurrence.fromKey(json['recurrence'] as String?),
+    assignedBy: json['assigned_by'] as String?,
+    requiresSubmission: json['requires_submission'] as bool? ?? false,
   );
 
   final String id;
@@ -194,6 +265,15 @@ class Task {
   final double position;
   final DateTime? completedAt;
   final Recurrence? recurrence;
+
+  /// Who assigned the task, when it is assigned.
+  final String? assignedBy;
+
+  /// Whether the assignee must upload a file before submitting.
+  final bool requiresSubmission;
+
+  /// A task assigned by someone else is submitted for review before it is done.
+  bool get needsReview => assigneeId != null && assignedBy != null && assigneeId != assignedBy;
 
   bool get isDone => status == TaskStatus.done;
 
@@ -213,6 +293,8 @@ class Task {
       position: position,
       completedAt: nextStatus == TaskStatus.done ? completedAt ?? DateTime.now() : null,
       recurrence: patch.containsKey('recurrence') ? Recurrence.fromKey(patch['recurrence'] as String?) : recurrence,
+      assignedBy: assignedBy,
+      requiresSubmission: patch['requires_submission'] as bool? ?? requiresSubmission,
     );
   }
 
@@ -251,6 +333,8 @@ class Task {
     position: position,
     completedAt: completedAt,
     recurrence: recurrence,
+    assignedBy: assignedBy,
+    requiresSubmission: requiresSubmission,
   );
 }
 
@@ -487,6 +571,7 @@ class Workspace {
     this.companyLinks = const [],
     this.labels = const [],
     this.taskLabels = const [],
+    this.files = const [],
   });
 
   factory Workspace.fromJson(Json json) => Workspace(
@@ -505,6 +590,7 @@ class Workspace {
     companyLinks: rows(json, 'company_invite_links', CompanyLink.fromJson),
     labels: rows(json, 'labels', Label.fromJson),
     taskLabels: rows(json, 'task_labels', TaskLabel.fromJson),
+    files: rows(json, 'task_files', TaskFile.fromJson),
   );
 
   final List<Person> people;
@@ -522,6 +608,7 @@ class Workspace {
   final List<CompanyLink> companyLinks;
   final List<Label> labels;
   final List<TaskLabel> taskLabels;
+  final List<TaskFile> files;
 
   Person? person(String? id) => people.where((item) => item.id == id).firstOrNull;
   Project? project(String id) => projects.where((item) => item.id == id).firstOrNull;
@@ -541,7 +628,7 @@ class Workspace {
       .where((member) => member.projectId == projectId)
       .toList()
     ..sort((a, b) {
-      if (a.isOwner != b.isOwner) return a.isOwner ? -1 : 1;
+      if (a.role != b.role) return a.role.index.compareTo(b.role.index);
       final aName = person(a.userId)?.displayName ?? '';
       final bName = person(b.userId)?.displayName ?? '';
       return aName.toLowerCase().compareTo(bName.toLowerCase());
@@ -584,7 +671,43 @@ class Workspace {
     companyLinks: companyLinks,
     labels: labels,
     taskLabels: taskLabels,
+    files: files,
   );
+
+  /// A person's role in a project: their own membership, or "member" through the project's company.
+  ProjectRole? projectRole(String projectId, String? userId) {
+    if (userId == null) return null;
+    final own = memberships.where((member) => member.projectId == projectId && member.userId == userId).firstOrNull;
+    if (own != null) return own.role;
+    final companyId = project(projectId)?.companyId;
+    if (companyId != null && companyMember(companyId, userId) != null) return ProjectRole.member;
+    return null;
+  }
+
+  bool canEdit(String projectId, String? userId) => projectRole(projectId, userId)?.canEdit ?? false;
+
+  /// People a task in this project can be assigned to: owners and members, plus company colleagues.
+  List<Person> assignablePeople(String projectId) {
+    final ids = <String>{
+      for (final member in memberships)
+        if (member.projectId == projectId && member.role.canEdit) member.userId,
+    };
+    final companyId = project(projectId)?.companyId;
+    if (companyId != null) {
+      final viewers = {
+        for (final member in memberships)
+          if (member.projectId == projectId && member.role == ProjectRole.viewer) member.userId,
+      };
+      ids.addAll(membersOfCompany(companyId).map((member) => member.userId).where((id) => !viewers.contains(id)));
+    }
+    return ids.map(person).nonNulls.toList()
+      ..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+  }
+
+  List<TaskFile> taskFiles(String taskId, FileKind kind) => files
+      .where((file) => file.taskId == taskId && file.kind == kind)
+      .toList()
+    ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
   List<Label> projectLabels(String projectId) => labels
       .where((label) => label.projectId == projectId)

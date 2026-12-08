@@ -9,6 +9,8 @@ import '../../core/workspace/workspace.dart';
 import '../../core/workspace/workspace_provider.dart';
 import '../home/home_preferences.dart';
 import '../labels/labels.dart';
+import '../auth/auth_repository.dart';
+import '../files/task_files.dart';
 import 'task_activity.dart';
 import 'task_discussion.dart';
 
@@ -59,6 +61,10 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
   bool _leaving = false;
 
   WorkspaceController get _actions => ref.read(workspaceProvider.notifier);
+
+  /// Viewers can read and comment, but every field is read-only for them.
+  bool get _readOnly => !widget.workspace.canEdit(widget.task.projectId, ref.read(sessionProvider).value?.id);
+  bool get _locked => _deleting || _readOnly;
   bool get _dirty => _pending.isNotEmpty || _writing.isNotEmpty;
 
   @override
@@ -223,8 +229,8 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
       onPopInvokedWithResult: (didPop, _) { if (!didPop) unawaited(_attemptLeave()); },
       child: Scaffold(
         appBar: AppBar(title: Text(task.parentId == null ? 'Task details' : 'Subtask'), actions: [
-          if (task.parentId == null) IconButton(tooltip: 'Move task', onPressed: _deleting ? null : _move, icon: const Icon(Icons.drive_file_move_outline)),
-          IconButton(tooltip: 'Delete task', onPressed: _deleting ? null : _delete, icon: const Icon(Icons.delete_outline_rounded)),
+          if (task.parentId == null && !_readOnly) IconButton(tooltip: 'Move task', onPressed: _deleting ? null : _move, icon: const Icon(Icons.drive_file_move_outline)),
+          if (!_readOnly) IconButton(tooltip: 'Delete task', onPressed: _deleting ? null : _delete, icon: const Icon(Icons.delete_outline_rounded)),
           const SizedBox(width: 6),
         ]),
         body: SafeArea(child: SingleChildScrollView(
@@ -233,7 +239,7 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             _editorHeading(project?.name ?? 'Project'),
             const SizedBox(height: 10),
             TextField(
-              key: const ValueKey('task-title'), controller: _title, enabled: !_deleting,
+              key: const ValueKey('task-title'), controller: _title, enabled: !_locked,
               maxLength: 160, maxLines: 2, minLines: 1,
               textCapitalization: TextCapitalization.sentences,
               decoration: InputDecoration(labelText: 'Task title', counterText: '', errorText: _pending['title'] == '' ? 'Enter a task title.' : null),
@@ -241,7 +247,7 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             ),
             const SizedBox(height: 11),
             TextField(
-              key: const ValueKey('task-description'), controller: _description, enabled: !_deleting,
+              key: const ValueKey('task-description'), controller: _description, enabled: !_locked,
               maxLength: 4000, minLines: 3, maxLines: 7,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(labelText: 'Description', alignLabelWithHint: true, counterText: ''),
@@ -251,9 +257,11 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             _properties(),
             const SizedBox(height: 14),
             _labels(),
+            const SizedBox(height: 20),
+            TaskFilesSection(task: task, workspace: widget.workspace),
             if (task.parentId == null) ...[
               const SizedBox(height: 23),
-              SubtaskList(task: task, workspace: widget.workspace),
+              SubtaskList(task: task, workspace: widget.workspace, readOnly: _readOnly),
             ],
             const SizedBox(height: 23),
             TaskDiscussion(task: task, workspace: widget.workspace, reveal: widget.revealComment),
@@ -290,16 +298,16 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
     return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
       for (final label in labels) LabelChip(label),
       labels.isEmpty
-          ? OutlinedButton.icon(onPressed: _deleting ? null : open, icon: const Icon(Icons.label_outline_rounded), label: const Text('Add labels'))
-          : IconButton(tooltip: 'Edit labels', onPressed: _deleting ? null : open, icon: const Icon(Icons.edit_outlined)),
+          ? OutlinedButton.icon(onPressed: _locked ? null : open, icon: const Icon(Icons.label_outline_rounded), label: const Text('Add labels'))
+          : IconButton(tooltip: 'Edit labels', onPressed: _locked ? null : open, icon: const Icon(Icons.edit_outlined)),
     ]);
   }
 
   Widget _properties() {
     final task = widget.task;
-    final members = widget.workspace.projectMembers(task.projectId);
+    final people = widget.workspace.assignablePeople(task.projectId);
     final assignee = _field<String?>('assignee_id', task.assigneeId);
-    final selectedAssignee = members.any((member) => member.userId == assignee) ? assignee! : '';
+    final selectedAssignee = people.any((person) => person.id == assignee) ? assignee! : '';
     final priority = Priority.values.byName(_field('priority', task.priority.name));
     final status = TaskStatus.fromKey(_field('status', task.status.key));
     final due = parseDate(_field('due_date', task.dueDate == null ? null : dateKey(task.dueDate!)));
@@ -308,11 +316,11 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
         key: ValueKey('assignee-$selectedAssignee'), initialValue: selectedAssignee, isExpanded: true,
         decoration: const InputDecoration(labelText: 'Assignee'),
         items: [const DropdownMenuItem(value: '', child: Text('Unassigned')),
-          for (final member in members) DropdownMenuItem(value: member.userId, child: Text(
-            widget.workspace.person(member.userId)?.displayName ?? 'Teammate', overflow: TextOverflow.ellipsis,
+          for (final person in people) DropdownMenuItem(value: person.id, child: Text(
+            person.displayName, overflow: TextOverflow.ellipsis,
           )),
         ],
-        onChanged: _deleting ? null : (id) => _edit('assignee_id', id == '' ? null : id),
+        onChanged: _locked ? null : (id) => _edit('assignee_id', id == '' ? null : id),
       ),
       const SizedBox(height: 12),
       LayoutBuilder(builder: (context, constraints) {
@@ -321,13 +329,21 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             key: ValueKey(priority), initialValue: priority, isExpanded: true,
             decoration: const InputDecoration(labelText: 'Priority'),
             items: [for (final item in Priority.values) DropdownMenuItem(value: item, child: Text(item.label))],
-            onChanged: _deleting ? null : (item) { if (item != null) _edit('priority', item.name); },
+            onChanged: _locked ? null : (item) { if (item != null) _edit('priority', item.name); },
           ),
           DropdownButtonFormField<TaskStatus>(
             key: ValueKey(status), initialValue: status, isExpanded: true,
             decoration: const InputDecoration(labelText: 'Status'),
-            items: [for (final item in TaskStatus.values) DropdownMenuItem(value: item, child: Text(item.label, overflow: TextOverflow.ellipsis))],
-            onChanged: _deleting ? null : (item) { if (item != null) _edit('status', item.key); },
+            items: [
+              for (final item in TaskStatus.values)
+                // In review is reached with Submit for review, not picked here.
+                DropdownMenuItem(
+                  value: item,
+                  enabled: item != TaskStatus.inReview || status == TaskStatus.inReview,
+                  child: Text(item.label, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _locked ? null : (item) { if (item != null) _edit('status', item.key); },
           ),
         ];
         final narrow = constraints.maxWidth < 310 || MediaQuery.textScalerOf(context).scale(14) > 19;
@@ -337,11 +353,11 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
       const SizedBox(height: 12),
       Wrap(spacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
         OutlinedButton.icon(
-          onPressed: _deleting ? null : _pickDueDate,
+          onPressed: _locked ? null : _pickDueDate,
           icon: const Icon(Icons.calendar_today_outlined),
           label: Text(due == null ? 'Set due date' : 'Due ${MaterialLocalizations.of(context).formatMediumDate(due)}'),
         ),
-        if (due != null) IconButton(tooltip: 'Clear due date', onPressed: _deleting ? null : () => _edit('due_date', null), icon: const Icon(Icons.close_rounded)),
+        if (due != null) IconButton(tooltip: 'Clear due date', onPressed: _locked ? null : () => _edit('due_date', null), icon: const Icon(Icons.close_rounded)),
       ]),
       if (task.parentId == null) ...[
         const SizedBox(height: 12),
@@ -360,7 +376,7 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             const DropdownMenuItem(value: '', child: Text('Does not repeat')),
             for (final rule in Recurrence.values) DropdownMenuItem(value: rule.name, child: Text(rule.label)),
           ],
-          onChanged: _deleting ? null : (value) => _edit('recurrence', value == null || value.isEmpty ? null : value),
+          onChanged: _locked ? null : (value) => _edit('recurrence', value == null || value.isEmpty ? null : value),
         ),
       ],
     ]);

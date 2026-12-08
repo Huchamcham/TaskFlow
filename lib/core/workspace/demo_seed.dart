@@ -22,6 +22,8 @@ Json demoSeed(DateTime now) {
     String status = 'todo',
     int position = 1000,
     String? recurrence,
+    String? assignedBy,
+    bool requiresSubmission = false,
   }) => {
     'id': id,
     'project_id': project,
@@ -36,6 +38,8 @@ Json demoSeed(DateTime now) {
     'position': position,
     'completed_at': status == 'done' ? ago(1) : null,
     'recurrence': recurrence,
+    'assigned_by': assignee == null ? null : assignedBy ?? assignee,
+    'requires_submission': requiresSubmission,
   };
 
   return {
@@ -43,6 +47,7 @@ Json demoSeed(DateTime now) {
       {'id': demoUserId, 'full_name': 'Alex Rivera', 'demo_email': 'alex@taskflow.example'},
       {'id': 'demo-sam', 'full_name': 'Sam Lee', 'demo_email': 'sam@taskflow.example'},
       {'id': 'demo-jules', 'full_name': 'Jules Park', 'demo_email': 'jules@taskflow.example'},
+      {'id': 'demo-rania', 'full_name': 'Rania Haddad', 'demo_email': 'rania@taskflow.example'},
     ],
     'projects': [
       for (final (index, (id, name, description)) in projects.indexed)
@@ -59,6 +64,7 @@ Json demoSeed(DateTime now) {
         {'project_id': id, 'user_id': demoUserId, 'role': 'owner'},
       {'project_id': 'launch', 'user_id': 'demo-sam', 'role': 'member'},
       {'project_id': 'launch', 'user_id': 'demo-jules', 'role': 'member'},
+      {'project_id': 'launch', 'user_id': 'demo-rania', 'role': 'viewer'},
       {'project_id': 'site', 'user_id': 'demo-jules', 'role': 'member'},
     ],
     'sections': [
@@ -68,9 +74,11 @@ Json demoSeed(DateTime now) {
     ],
     'tasks': [
       task('announce', 'launch', 0, 'Draft launch announcement', assignee: demoUserId, days: 0, priority: 'high',
+        assignedBy: 'demo-sam', requiresSubmission: true,
         description: 'Write a short email and an in-app announcement. Share the draft with the team before publishing.'),
       task('schedule', 'launch', 0, 'Schedule the release posts', assignee: 'demo-sam', days: 3, position: 2000),
-      task('visuals', 'launch', 1, 'Review the launch visuals', assignee: 'demo-jules', days: 1, status: 'in_progress'),
+      task('visuals', 'launch', 1, 'Review the launch visuals', assignee: 'demo-jules', days: 1, status: 'in_review',
+        assignedBy: demoUserId),
       task('brief', 'launch', 2, 'Approve the launch brief', assignee: demoUserId, status: 'done'),
       task('email', 'launch', 0, 'Outline the email', parent: 'announce', status: 'done'),
       task('app-copy', 'launch', 0, 'Draft the in-app message', parent: 'announce', position: 2000),
@@ -90,6 +98,14 @@ Json demoSeed(DateTime now) {
       },
     ],
     'project_invites': [],
+    'task_files': [
+      {'id': 'file-brief', 'project_id': 'launch', 'task_id': 'announce', 'kind': 'brief',
+        'name': 'launch-brief.pdf', 'path': 'demo/launch-brief.pdf', 'size_bytes': 248000,
+        'mime_type': 'application/pdf', 'uploaded_by': 'demo-sam', 'created_at': ago(2)},
+      {'id': 'file-visuals', 'project_id': 'launch', 'task_id': 'visuals', 'kind': 'submission',
+        'name': 'launch-visuals.zip', 'path': 'demo/launch-visuals.zip', 'size_bytes': 5800000,
+        'mime_type': 'application/zip', 'uploaded_by': 'demo-jules', 'created_at': ago(1)},
+    ],
     'labels': [
       {'id': 'label-urgent', 'project_id': 'launch', 'name': 'Urgent', 'color': 'red'},
       {'id': 'label-design', 'project_id': 'launch', 'name': 'Design', 'color': 'purple'},

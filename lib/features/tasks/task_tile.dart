@@ -42,6 +42,8 @@ class TaskTile extends StatelessWidget {
               Text(projectName!, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (task.status == TaskStatus.inReview)
+                _MetaLabel(icon: Icons.rate_review_outlined, label: 'In review', color: theme.colorScheme.tertiary),
               PriorityLabel(priority: task.priority),
               if (task.dueDate != null) DueLabel(date: task.dueDate!, completed: task.isDone),
               if (children.isNotEmpty)

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +95,15 @@ class _RejectingMove implements WorkspaceRepository {
 
   @override
   Future<List<ActivityEntry>> activity(String taskId) => _inner.activity(taskId);
+
+  @override
+  Future<String> storeFile(String path, Uint8List bytes, String mimeType) => _inner.storeFile(path, bytes, mimeType);
+
+  @override
+  Future<Uri> fileLink(String path) => _inner.fileLink(path);
+
+  @override
+  Future<void> removeStoredFile(String path) => _inner.removeStoredFile(path);
 
   @override
   Future<String?> mutate(Operation operation, Json parameters) {

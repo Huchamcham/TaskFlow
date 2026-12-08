@@ -10,10 +10,11 @@ import '../auth/auth_repository.dart';
 import '../home/home_preferences.dart';
 
 class SubtaskList extends ConsumerWidget {
-  const SubtaskList({super.key, required this.task, required this.workspace});
+  const SubtaskList({super.key, required this.task, required this.workspace, this.readOnly = false});
 
   final Task task;
   final Workspace workspace;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,7 +50,7 @@ class SubtaskList extends ConsumerWidget {
                       Checkbox(
                         value: child.isDone,
                         semanticLabel: 'Complete ${child.title}',
-                        onChanged: (done) => tryAction(
+                        onChanged: readOnly ? null : (done) => tryAction(
                           context,
                           () => actions.toggleTask(child.id, done ?? false),
                         ),
@@ -67,7 +68,7 @@ class SubtaskList extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      IconButton(
+                      if (!readOnly) IconButton(
                         tooltip: 'Delete ${child.title}',
                         icon: const Icon(Icons.close_rounded),
                         onPressed: () async {
@@ -90,7 +91,7 @@ class SubtaskList extends ConsumerWidget {
               ],
             ),
           ),
-        TextButton.icon(
+        if (!readOnly) TextButton.icon(
           icon: const Icon(Icons.add),
           label: const Text('Add subtask'),
           onPressed: () async {
