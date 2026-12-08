@@ -71,11 +71,19 @@ ThemeData taskFlowTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
     ),
+    // No pill behind the selected tab: its icon and label glow yellow instead.
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: colors.primaryContainer,
+      indicatorColor: Colors.transparent,
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
       elevation: 1,
+      iconTheme: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+          ? IconThemeData(color: _navGlowInk(dark), size: 27, shadows: _navGlow(dark))
+          : IconThemeData(color: colors.onSurfaceVariant, size: 24)),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+          ? type.labelMedium?.copyWith(color: _navGlowInk(dark), fontWeight: FontWeight.w800, shadows: _navGlow(dark))
+          : type.labelMedium?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w600)),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
@@ -100,3 +108,12 @@ ThemeData taskFlowTheme(Brightness brightness) {
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }
+
+/// The selected tab's colour: bright honey on dark, deep amber on light so it stays readable.
+Color _navGlowInk(bool dark) => dark ? const Color(0xFFFFD54F) : const Color(0xFF8A6100);
+
+/// A soft yellow halo around the selected tab's icon and label.
+List<Shadow> _navGlow(bool dark) => [
+  Shadow(color: const Color(0xFFFFC928).withValues(alpha: dark ? 0.85 : 0.7), blurRadius: 14),
+  Shadow(color: const Color(0xFFFFC928).withValues(alpha: dark ? 0.45 : 0.35), blurRadius: 28),
+];
