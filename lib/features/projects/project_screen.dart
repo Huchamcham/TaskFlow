@@ -12,6 +12,7 @@ import '../tasks/quick_task_sheet.dart';
 import '../tasks/task_filter.dart';
 import '../tasks/task_tile.dart';
 import 'project_board.dart';
+import '../calendar/task_calendar.dart';
 
 class ProjectScreen extends ConsumerStatefulWidget {
   const ProjectScreen({super.key, required this.projectId});
@@ -22,7 +23,7 @@ class ProjectScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectScreenState extends ConsumerState<ProjectScreen> {
-  bool _board = false;
+  _ProjectView _view = _ProjectView.list;
   bool _pickedView = false;
   bool _showCompleted = false;
   bool _visitSaved = false;
@@ -43,16 +44,17 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   Future<void> _loadView() async {
     try {
       final saved = await ref.read(preferencesProvider).read(_viewKey);
-      if (mounted && !_pickedView && saved == 'board') setState(() => _board = true);
+      final view = _ProjectView.values.where((view) => view.name == saved).firstOrNull;
+      if (mounted && !_pickedView && view != null) setState(() => _view = view);
     } catch (_) {
       // The list remains available when device preferences cannot be read.
     }
   }
 
-  Future<void> _selectView(bool board) async {
-    if (_board == board) return;
-    setState(() { _board = board; _pickedView = true; });
-    await tryAction(context, () => ref.read(preferencesProvider).write(_viewKey, board ? 'board' : 'list'));
+  Future<void> _selectView(_ProjectView view) async {
+    if (_view == view) return;
+    setState(() { _view = view; _pickedView = true; });
+    await tryAction(context, () => ref.read(preferencesProvider).write(_viewKey, view.name));
   }
 
   Future<void> _openFilters(Workspace workspace) async {
@@ -182,13 +184,14 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
             child: Text('$complete of ${tasks.length} tasks complete', style: Theme.of(context).textTheme.labelMedium),
           ),
           Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            SegmentedButton<bool>(
+            SegmentedButton<_ProjectView>(
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: false, label: Text('List'), icon: Icon(Icons.format_list_bulleted_rounded)),
-                ButtonSegment(value: true, label: Text('Board'), icon: Icon(Icons.view_kanban_outlined)),
+                ButtonSegment(value: _ProjectView.list, label: Text('List'), icon: Icon(Icons.format_list_bulleted_rounded)),
+                ButtonSegment(value: _ProjectView.board, label: Text('Board'), icon: Icon(Icons.view_kanban_outlined)),
+                ButtonSegment(value: _ProjectView.calendar, tooltip: 'Calendar', icon: Icon(Icons.calendar_month_outlined)),
               ],
-              selected: {_board}, onSelectionChanged: (selection) => _selectView(selection.single),
+              selected: {_view}, onSelectionChanged: (selection) => _selectView(selection.single),
             ),
             TextButton.icon(onPressed: _addSection, icon: const Icon(Icons.add), label: const Text('Section')),
             if (!_searching)
@@ -221,7 +224,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
           ],
         ]),
       ),
-      if (!_board)
+      if (_view == _ProjectView.list)
         Align(alignment: Alignment.centerLeft, child: Padding(
           padding: const EdgeInsets.only(left: 20, bottom: 8),
           child: FilterChip(
@@ -232,7 +235,15 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
       Expanded(child: sections.isEmpty
         ? Center(child: EmptyPanel(icon: Icons.view_column_outlined, title: 'No sections yet',
           action: FilledButton.tonal(onPressed: _addSection, child: const Text('Add section'))))
-        : _board ? ProjectBoard(
+        : _view == _ProjectView.calendar ? TaskCalendar(
+          tasks: workspace.projectTasks(project.id)
+              .where((task) => _filter.isEmpty || _filter.matches(task, workspace))
+              .toList(),
+          workspace: workspace,
+          onOpen: (task) => _openTask(task.id),
+          onToggle: (task, done) => tryAction(context, () => _actions.toggleTask(task.id, done)),
+        )
+        : _view == _ProjectView.board ? ProjectBoard(
           sections: sections, workspace: workspace, sectionMenu: _sectionMenu,
           onOpen: _openTask,
           onAdd: (id) => _quickAdd(sections, id),
@@ -266,6 +277,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
   );
 }
 
+enum _ProjectView { list, board, calendar }
 enum _SectionAction { rename, earlier, later, delete }
 enum _ProjectAction { edit, archive, delete }
 

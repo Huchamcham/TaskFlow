@@ -46,6 +46,12 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   @override
+  Future<List<ActivityEntry>> activity(String taskId) async {
+    final rows = await _client.rpc('tf_task_activity', params: {'p_task_id': taskId});
+    return [for (final row in (rows as List<dynamic>).cast<Json>()) ActivityEntry.fromJson(row)];
+  }
+
+  @override
   Stream<void> changes(String userId) {
     final controller = StreamController<void>();
     RealtimeChannel? channel;

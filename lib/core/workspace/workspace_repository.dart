@@ -54,6 +54,9 @@ abstract interface class WorkspaceRepository {
   Stream<void> changes(String userId);
 
   Future<String?> mutate(Operation operation, Json parameters);
+
+  /// A task's history, newest first.
+  Future<List<ActivityEntry>> activity(String taskId);
 }
 
 class WorkspaceException implements Exception {

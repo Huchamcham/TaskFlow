@@ -46,6 +46,8 @@ class TaskTile extends StatelessWidget {
               if (task.dueDate != null) DueLabel(date: task.dueDate!, completed: task.isDone),
               if (children.isNotEmpty)
                 _MetaLabel(icon: Icons.checklist_rounded, label: '${children.where((child) => child.isDone).length}/${children.length}'),
+              if (task.recurrence != null)
+                _MetaLabel(icon: Icons.repeat_rounded, label: task.recurrence!.label),
               for (final label in workspace.labelsOfTask(task.id)) LabelChip(label, dense: true),
             ]),
           ],

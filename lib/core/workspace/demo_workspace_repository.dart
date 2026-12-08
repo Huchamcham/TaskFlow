@@ -27,6 +27,15 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
   Stream<void> changes(String userId) => const Stream.empty();
 
   @override
+  Future<List<ActivityEntry>> activity(String taskId) async {
+    final rows = ((await _load())['task_activity'] as List<dynamic>? ?? []).cast<Json>();
+    return [
+      for (final row in rows.reversed)
+        if (row['task_id'] == taskId) ActivityEntry.fromJson(row),
+    ];
+  }
+
+  @override
   Future<String?> mutate(Operation operation, Json p) async {
     final data = _DemoData(await _load());
     final id = 'local-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
@@ -209,6 +218,7 @@ class _DemoData {
       'priority': 'medium',
       'position': nextPosition(siblings),
     });
+    _log(id, 'created');
     return id;
   }
 
@@ -220,10 +230,27 @@ class _DemoData {
         member['project_id'] == task['project_id'] && member['user_id'] == assignee)) {
       throw const WorkspaceException('That person no longer belongs to this project.');
     }
+    final before = Json.of(task);
     task.addAll(patch);
     task['completed_at'] = task['status'] == 'done'
         ? task['completed_at'] ?? DateTime.now().toUtc().toIso8601String()
         : null;
+    final id = task['id'] as String;
+    void changed(String field, String kind, {bool values = true}) {
+      if (patch.containsKey(field) && before[field] != task[field]) {
+        _log(id, kind, values ? {'from': before[field], 'to': task[field]} : const {});
+      }
+    }
+    changed('title', 'renamed');
+    changed('description', 'described', values: false);
+    changed('status', 'status');
+    changed('assignee_id', 'assigned');
+    changed('due_date', 'due');
+    changed('priority', 'priority');
+    if (patch.containsKey('recurrence') && before['recurrence'] != task['recurrence']) {
+      _log(id, 'recurrence', {'to': task['recurrence']});
+    }
+    if (before['status'] != 'done' && task['status'] == 'done') _repeat(task);
     return null;
   }
 
@@ -247,8 +274,13 @@ class _DemoData {
         row['position'] = (i + 1) * 1000;
       }
     }
+    final from = task['section_id'];
     task['section_id'] = destination['id'];
     task['position'] = positionBetween(lower(), upper());
+    if (from != destination['id']) {
+      final source = _rows('sections').where((row) => row['id'] == from).firstOrNull;
+      _log(task['id'] as String, 'moved', {'from': source?['name'], 'to': destination['name']});
+    }
     return null;
   }
 
@@ -260,6 +292,7 @@ class _DemoData {
     _rows('tasks').removeWhere((task) => ids.contains(task['id']));
     _rows('comments').removeWhere((comment) => ids.contains(comment['task_id']));
     _rows('task_labels').removeWhere((link) => ids.contains(link['task_id']));
+    _rows('task_activity').removeWhere((entry) => ids.contains(entry['task_id']));
     return null;
   }
 
@@ -274,6 +307,7 @@ class _DemoData {
       'mention_ids': p['p_mention_ids'] ?? const <String>[],
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
+    _log(taskId, 'commented');
     return id;
   }
 
@@ -637,10 +671,58 @@ class _DemoData {
         throw const WorkspaceException('Choose labels from this project.');
       }
     }
+    final had = _rows('task_labels').where((link) => link['task_id'] == task['id']).map((link) => link['label_id'] as String).toSet();
+    String name(String labelId) => _byId('labels', labelId)['name'] as String;
+    for (final added in wanted.difference(had)) {
+      _log(task['id'] as String, 'labeled', {'label': name(added)});
+    }
+    for (final removed in had.difference(wanted)) {
+      _log(task['id'] as String, 'unlabeled', {'label': name(removed)});
+    }
     _rows('task_labels').removeWhere((link) => link['task_id'] == task['id']);
     _rows('task_labels').addAll([
       for (final id in wanted) {'project_id': task['project_id'], 'task_id': task['id'], 'label_id': id},
     ]);
     return null;
+  }
+
+  // Activity and recurrence ---------------------------------------------------
+
+  void _log(String taskId, String kind, [Json detail = const {}]) {
+    _rows('task_activity').add({
+      'task_id': taskId,
+      'actor_id': demoUserId,
+      'kind': kind,
+      'detail': detail,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  /// Completing a recurring task creates the next one, as the database does.
+  void _repeat(Json task) {
+    final rule = Recurrence.fromKey(task['recurrence'] as String?);
+    if (rule == null || task['parent_task_id'] != null) return;
+    final today = calendarDay(DateTime.now());
+    var due = rule.next(parseDate(task['due_date'] as String?) ?? today);
+    while (due.isBefore(today)) {
+      due = rule.next(due);
+    }
+    final id = 'local-${DateTime.now().microsecondsSinceEpoch}-repeat';
+    final siblings = _rows('tasks').where((row) => row['section_id'] == task['section_id']);
+    _rows('tasks').add({
+      ...task,
+      'id': id,
+      'status': 'todo',
+      'completed_at': null,
+      'due_date': dateKey(due),
+      'position': nextPosition(siblings),
+    });
+    _rows('task_labels').addAll([
+      for (final link in _rows('task_labels').where((link) => link['task_id'] == task['id']).toList())
+        {...link, 'task_id': id},
+    ]);
+    task['recurrence'] = null;
+    _log(id, 'created');
+    _log(task['id'] as String, 'repeated', {'next_task_id': id, 'due': dateKey(due)});
   }
 }

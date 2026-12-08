@@ -16,6 +16,12 @@ final workspaceRepositoryProvider = Provider<WorkspaceRepository>((ref) {
       : SupabaseWorkspaceRepository(client);
 });
 
+/// A task's history. Reloads whenever the workspace changes.
+final taskActivityProvider = FutureProvider.autoDispose.family<List<ActivityEntry>, String>((ref, taskId) async {
+  await ref.watch(workspaceProvider.future);
+  return ref.watch(workspaceRepositoryProvider).activity(taskId);
+});
+
 final workspaceProvider = AsyncNotifierProvider<WorkspaceController, Workspace>(
   WorkspaceController.new,
 );

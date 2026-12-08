@@ -9,6 +9,7 @@ import '../../core/workspace/workspace.dart';
 import '../../core/workspace/workspace_provider.dart';
 import '../home/home_preferences.dart';
 import '../labels/labels.dart';
+import 'task_activity.dart';
 import 'task_discussion.dart';
 
 class TaskDetailScreen extends StatelessWidget {
@@ -256,6 +257,8 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
             ],
             const SizedBox(height: 23),
             TaskDiscussion(task: task, workspace: widget.workspace, reveal: widget.revealComment),
+            const SizedBox(height: 16),
+            TaskActivityList(task: task, workspace: widget.workspace),
           ]),
         )),
       ),
@@ -340,6 +343,26 @@ class _TaskEditorState extends ConsumerState<_TaskEditor> {
         ),
         if (due != null) IconButton(tooltip: 'Clear due date', onPressed: _deleting ? null : () => _edit('due_date', null), icon: const Icon(Icons.close_rounded)),
       ]),
+      if (task.parentId == null) ...[
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: ValueKey('repeat-${_field<String?>('recurrence', task.recurrence?.name) ?? ''}'),
+          initialValue: _field<String?>('recurrence', task.recurrence?.name) ?? '',
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: 'Repeat',
+            prefixIcon: const Icon(Icons.repeat_rounded),
+            helperText: _field<String?>('recurrence', task.recurrence?.name) == null
+                ? null
+                : 'Completing this task creates the next one.',
+          ),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('Does not repeat')),
+            for (final rule in Recurrence.values) DropdownMenuItem(value: rule.name, child: Text(rule.label)),
+          ],
+          onChanged: _deleting ? null : (value) => _edit('recurrence', value == null || value.isEmpty ? null : value),
+        ),
+      ],
     ]);
   }
 }

@@ -21,6 +21,7 @@ Json demoSeed(DateTime now) {
     String priority = 'medium',
     String status = 'todo',
     int position = 1000,
+    String? recurrence,
   }) => {
     'id': id,
     'project_id': project,
@@ -34,6 +35,7 @@ Json demoSeed(DateTime now) {
     'status': status,
     'position': position,
     'completed_at': status == 'done' ? ago(1) : null,
+    'recurrence': recurrence,
   };
 
   return {
@@ -76,6 +78,8 @@ Json demoSeed(DateTime now) {
       task('assets', 'site', 0, 'Export the new illustrations', assignee: 'demo-jules', days: 5, priority: 'low'),
       task('handbook', 'welcome', 0, 'Update the welcome guide', assignee: demoUserId, days: 7),
       task('checklist', 'welcome', 2, 'Agree on the intake checklist', status: 'done'),
+      task('client-update', 'welcome', 0, 'Send the weekly client update', assignee: demoUserId, days: 2,
+        position: 2000, recurrence: 'weekly'),
     ],
     'comments': [
       {

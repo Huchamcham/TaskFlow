@@ -14,6 +14,41 @@ enum TaskStatus {
       values.firstWhere((status) => status.key == key);
 }
 
+enum Recurrence {
+  daily('Every day'),
+  weekdays('Every weekday'),
+  weekly('Every week'),
+  monthly('Every month'),
+  yearly('Every year');
+
+  const Recurrence(this.label);
+  final String label;
+
+  static Recurrence? fromKey(String? key) => values.where((rule) => rule.name == key).firstOrNull;
+
+  /// The next due date after [from], matching the database's rules.
+  DateTime next(DateTime from) {
+    var date = switch (this) {
+      Recurrence.daily || Recurrence.weekdays => DateTime(from.year, from.month, from.day + 1),
+      Recurrence.weekly => DateTime(from.year, from.month, from.day + 7),
+      Recurrence.monthly => _addMonths(from, 1),
+      Recurrence.yearly => _addMonths(from, 12),
+    };
+    if (this == Recurrence.weekdays) {
+      while (date.weekday > DateTime.friday) {
+        date = DateTime(date.year, date.month, date.day + 1);
+      }
+    }
+    return date;
+  }
+
+  static DateTime _addMonths(DateTime from, int months) {
+    final first = DateTime(from.year, from.month + months, 1);
+    final lastDay = DateTime(first.year, first.month + 1, 0).day;
+    return DateTime(first.year, first.month, from.day > lastDay ? lastDay : from.day);
+  }
+}
+
 enum Priority {
   low('Low'),
   medium('Medium'),
@@ -127,6 +162,7 @@ class Task {
     required this.status,
     required this.position,
     required this.completedAt,
+    this.recurrence,
   });
 
   factory Task.fromJson(Json json) => Task(
@@ -142,6 +178,7 @@ class Task {
     status: TaskStatus.fromKey(json['status'] as String),
     position: (json['position'] as num).toDouble(),
     completedAt: parseDate(json['completed_at'] as String?),
+    recurrence: Recurrence.fromKey(json['recurrence'] as String?),
   );
 
   final String id;
@@ -156,6 +193,7 @@ class Task {
   final TaskStatus status;
   final double position;
   final DateTime? completedAt;
+  final Recurrence? recurrence;
 
   bool get isDone => status == TaskStatus.done;
 
@@ -174,6 +212,7 @@ class Task {
       status: nextStatus,
       position: position,
       completedAt: nextStatus == TaskStatus.done ? completedAt ?? DateTime.now() : null,
+      recurrence: patch.containsKey('recurrence') ? Recurrence.fromKey(patch['recurrence'] as String?) : recurrence,
     );
   }
 
@@ -211,7 +250,27 @@ class Task {
     status: status,
     position: position,
     completedAt: completedAt,
+    recurrence: recurrence,
   );
+}
+
+/// One entry in a task's history.
+class ActivityEntry {
+  const ActivityEntry({
+    required this.kind, required this.time, this.actorId, this.detail = const {},
+  });
+
+  factory ActivityEntry.fromJson(Json json) => ActivityEntry(
+    kind: json['kind'] as String,
+    time: DateTime.parse(json['created_at'] as String),
+    actorId: json['actor_id'] as String?,
+    detail: (json['detail'] as Json?) ?? const {},
+  );
+
+  final String kind;
+  final DateTime time;
+  final String? actorId;
+  final Json detail;
 }
 
 class TaskComment {

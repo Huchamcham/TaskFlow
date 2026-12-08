@@ -9,6 +9,7 @@ import 'core/ui.dart';
 import 'core/workspace/workspace_provider.dart';
 import 'features/auth/auth_repository.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/calendar/calendar_screen.dart';
 import 'features/companies/companies_screen.dart';
 import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
@@ -85,6 +86,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
           )),
         ],
       ),
+      GoRoute(path: '/calendar', builder: (context, state) => const CalendarScreen()),
       GoRoute(path: '/search', builder: (context, state) => const SearchScreen()),
       GoRoute(path: '/my-tasks', builder: (context, state) => const MyTasksScreen()),
       GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),

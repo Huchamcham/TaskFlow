@@ -93,6 +93,9 @@ class _RejectingMove implements WorkspaceRepository {
   Future<Workspace> fetch() => _inner.fetch();
 
   @override
+  Future<List<ActivityEntry>> activity(String taskId) => _inner.activity(taskId);
+
+  @override
   Future<String?> mutate(Operation operation, Json parameters) {
     if (operation != Operation.moveTask) return _inner.mutate(operation, parameters);
     started.complete();
