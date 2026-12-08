@@ -12,7 +12,7 @@ call npx -y supabase@latest link --project-ref %REF%
 if errorlevel 1 goto failed
 echo.
 echo Step 3 of 3: create the tables, security rules, and file storage.
-call npx -y supabase@latest db push
+call npx -y supabase@latest db push --remote
 if errorlevel 1 goto failed
 echo.
 echo Done. Your Supabase database is ready.
