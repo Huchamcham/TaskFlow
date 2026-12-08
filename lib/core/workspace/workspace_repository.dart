@@ -19,7 +19,25 @@ enum Operation {
   invite('tf_invite'),
   removeMember('tf_remove_member'),
   revokeInvite('tf_revoke_invite'),
-  updateProfile('tf_update_profile');
+  updateProfile('tf_update_profile'),
+  createCompany('tf_create_company'),
+  updateCompany('tf_update_company'),
+  deleteCompany('tf_delete_company'),
+  addBranch('tf_add_branch'),
+  updateBranch('tf_update_branch'),
+  deleteBranch('tf_delete_branch'),
+  addDepartment('tf_add_department'),
+  updateDepartment('tf_update_department'),
+  deleteDepartment('tf_delete_department'),
+  companyInvite('tf_company_invite'),
+  revokeCompanyInvite('tf_revoke_company_invite'),
+  createCompanyLink('tf_create_company_link'),
+  revokeCompanyLink('tf_revoke_company_link'),
+  joinCompany('tf_join_company'),
+  updateCompanyMember('tf_update_company_member'),
+  removeCompanyMember('tf_remove_company_member'),
+  setProjectCompany('tf_set_project_company'),
+  addProjectMember('tf_add_project_member');
 
   const Operation(this.rpc);
 

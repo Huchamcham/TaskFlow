@@ -55,6 +55,9 @@ class Project {
     required this.ownerId,
     required this.archived,
     required this.createdAt,
+    this.companyId,
+    this.branchId,
+    this.departmentId,
   });
 
   factory Project.fromJson(Json json) => Project(
@@ -64,6 +67,9 @@ class Project {
     ownerId: json['owner_id'] as String,
     archived: json['is_archived'] as bool,
     createdAt: DateTime.parse(json['created_at'] as String),
+    companyId: json['company_id'] as String?,
+    branchId: json['branch_id'] as String?,
+    departmentId: json['department_id'] as String?,
   );
 
   final String id;
@@ -72,6 +78,9 @@ class Project {
   final String ownerId;
   final bool archived;
   final DateTime createdAt;
+  final String? companyId;
+  final String? branchId;
+  final String? departmentId;
 }
 
 class Membership {
@@ -239,6 +248,139 @@ class ProjectInvite {
   final String email;
 }
 
+enum CompanyRole {
+  owner('Owner'),
+  admin('Admin'),
+  member('Member');
+
+  const CompanyRole(this.label);
+
+  final String label;
+
+  bool get canManage => this != CompanyRole.member;
+
+  static CompanyRole fromKey(String? key) =>
+      values.where((role) => role.name == key).firstOrNull ?? CompanyRole.member;
+}
+
+class Company {
+  const Company({required this.id, required this.name, required this.ownerId, required this.createdAt});
+
+  factory Company.fromJson(Json json) => Company(
+    id: json['id'] as String,
+    name: json['name'] as String,
+    ownerId: json['owner_id'] as String,
+    createdAt: DateTime.parse(json['created_at'] as String),
+  );
+
+  final String id;
+  final String name;
+  final String ownerId;
+  final DateTime createdAt;
+}
+
+class Branch {
+  const Branch(this.id, this.companyId, this.name, this.location);
+
+  factory Branch.fromJson(Json json) => Branch(
+    json['id'] as String,
+    json['company_id'] as String,
+    json['name'] as String,
+    json['location'] as String? ?? '',
+  );
+
+  final String id;
+  final String companyId;
+  final String name;
+  final String location;
+}
+
+class Department {
+  const Department(this.id, this.companyId, this.name);
+
+  factory Department.fromJson(Json json) => Department(
+    json['id'] as String,
+    json['company_id'] as String,
+    json['name'] as String,
+  );
+
+  final String id;
+  final String companyId;
+  final String name;
+}
+
+class CompanyMember {
+  const CompanyMember({
+    required this.companyId,
+    required this.userId,
+    required this.role,
+    this.branchId,
+    this.departmentId,
+    this.jobTitle = '',
+  });
+
+  factory CompanyMember.fromJson(Json json) => CompanyMember(
+    companyId: json['company_id'] as String,
+    userId: json['user_id'] as String,
+    role: CompanyRole.fromKey(json['role'] as String?),
+    branchId: json['branch_id'] as String?,
+    departmentId: json['department_id'] as String?,
+    jobTitle: json['job_title'] as String? ?? '',
+  );
+
+  final String companyId;
+  final String userId;
+  final CompanyRole role;
+  final String? branchId;
+  final String? departmentId;
+  final String jobTitle;
+}
+
+class CompanyInvite {
+  const CompanyInvite(this.id, this.companyId, this.email, this.role);
+
+  factory CompanyInvite.fromJson(Json json) => CompanyInvite(
+    json['id'] as String,
+    json['company_id'] as String,
+    json['email'] as String,
+    CompanyRole.fromKey(json['role'] as String?),
+  );
+
+  final String id;
+  final String companyId;
+  final String email;
+  final CompanyRole role;
+}
+
+class CompanyLink {
+  const CompanyLink({
+    required this.id,
+    required this.companyId,
+    required this.code,
+    required this.role,
+    this.expiresAt,
+    this.uses = 0,
+  });
+
+  factory CompanyLink.fromJson(Json json) => CompanyLink(
+    id: json['id'] as String,
+    companyId: json['company_id'] as String,
+    code: json['code'] as String,
+    role: CompanyRole.fromKey(json['role'] as String?),
+    expiresAt: json['expires_at'] == null ? null : DateTime.parse(json['expires_at'] as String),
+    uses: (json['uses'] as num?)?.toInt() ?? 0,
+  );
+
+  final String id;
+  final String companyId;
+  final String code;
+  final CompanyRole role;
+  final DateTime? expiresAt;
+  final int uses;
+
+  bool isExpired(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
+}
+
 class Workspace {
   const Workspace({
     this.people = const [],
@@ -248,6 +390,12 @@ class Workspace {
     this.tasks = const [],
     this.comments = const [],
     this.invites = const [],
+    this.companies = const [],
+    this.branches = const [],
+    this.departments = const [],
+    this.companyMembers = const [],
+    this.companyInvites = const [],
+    this.companyLinks = const [],
   });
 
   factory Workspace.fromJson(Json json) => Workspace(
@@ -258,6 +406,12 @@ class Workspace {
     tasks: rows(json, 'tasks', Task.fromJson),
     comments: rows(json, 'comments', TaskComment.fromJson),
     invites: rows(json, 'project_invites', ProjectInvite.fromJson),
+    companies: rows(json, 'companies', Company.fromJson),
+    branches: rows(json, 'branches', Branch.fromJson),
+    departments: rows(json, 'departments', Department.fromJson),
+    companyMembers: rows(json, 'company_members', CompanyMember.fromJson),
+    companyInvites: rows(json, 'company_invites', CompanyInvite.fromJson),
+    companyLinks: rows(json, 'company_invite_links', CompanyLink.fromJson),
   );
 
   final List<Person> people;
@@ -267,6 +421,12 @@ class Workspace {
   final List<Task> tasks;
   final List<TaskComment> comments;
   final List<ProjectInvite> invites;
+  final List<Company> companies;
+  final List<Branch> branches;
+  final List<Department> departments;
+  final List<CompanyMember> companyMembers;
+  final List<CompanyInvite> companyInvites;
+  final List<CompanyLink> companyLinks;
 
   Person? person(String? id) => people.where((item) => item.id == id).firstOrNull;
   Project? project(String id) => projects.where((item) => item.id == id).firstOrNull;
@@ -321,7 +481,63 @@ class Workspace {
     ),
     comments: comments,
     invites: invites,
+    companies: companies,
+    branches: branches,
+    departments: departments,
+    companyMembers: companyMembers,
+    companyInvites: companyInvites,
+    companyLinks: companyLinks,
   );
+
+  Company? company(String? id) => companies.where((item) => item.id == id).firstOrNull;
+  Branch? branch(String? id) => branches.where((item) => item.id == id).firstOrNull;
+  Department? department(String? id) => departments.where((item) => item.id == id).firstOrNull;
+
+  List<Company> companiesByName() => companies.toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  CompanyMember? companyMember(String companyId, String? userId) => companyMembers
+      .where((member) => member.companyId == companyId && member.userId == userId)
+      .firstOrNull;
+
+  CompanyRole? companyRole(String companyId, String? userId) => companyMember(companyId, userId)?.role;
+
+  List<CompanyMember> membersOfCompany(String companyId) => companyMembers
+      .where((member) => member.companyId == companyId)
+      .toList()
+    ..sort((a, b) {
+      final byRole = a.role.index.compareTo(b.role.index);
+      if (byRole != 0) return byRole;
+      final aName = person(a.userId)?.displayName ?? '';
+      final bName = person(b.userId)?.displayName ?? '';
+      return aName.toLowerCase().compareTo(bName.toLowerCase());
+    });
+
+  List<Branch> companyBranches(String companyId) => branches
+      .where((branch) => branch.companyId == companyId)
+      .toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  List<Department> companyDepartments(String companyId) => departments
+      .where((department) => department.companyId == companyId)
+      .toList()
+    ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  List<Project> companyProjects(String companyId) => projects
+      .where((project) => project.companyId == companyId)
+      .toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  /// The company, branch, and department a project belongs to, for display.
+  String? projectPlacement(Project project) {
+    final company = this.company(project.companyId);
+    if (company == null) return null;
+    return [
+      company.name,
+      if (branch(project.branchId) case final branch?) branch.name,
+      if (department(project.departmentId) case final department?) department.name,
+    ].join(' · ');
+  }
 
   static int _compareTasks(Task a, Task b) =>
       comparePosition(a.position, a.id, b.position, b.id);

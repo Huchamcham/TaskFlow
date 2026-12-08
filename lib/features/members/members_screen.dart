@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -84,10 +84,21 @@ class _MembersList extends ConsumerWidget {
           Text('${members.length} ${members.length == 1 ? 'member' : 'members'}', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
           const SizedBox(height: 16),
           if (_owner) ...[
-            Align(alignment: Alignment.centerLeft, child: FilledButton.icon(
-              onPressed: () => showDialog<void>(context: context, builder: (_) => _InviteDialog(projectId: project.id, demo: demo)),
-              icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Invite by email'),
-            )),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.icon(
+                onPressed: () => showDialog<void>(context: context, builder: (_) => _InviteDialog(projectId: project.id, demo: demo)),
+                icon: const Icon(Icons.person_add_alt_1_rounded), label: const Text('Invite by email'),
+              ),
+              if (workspace.company(project.companyId) case final company?)
+                OutlinedButton.icon(
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context, useSafeArea: true, isScrollControlled: true,
+                    builder: (_) => _CompanyPicker(project: project, company: company),
+                  ),
+                  icon: const Icon(Icons.business_outlined),
+                  label: Text('Add from ${company.name}', overflow: TextOverflow.ellipsis),
+                ),
+            ]),
             const SizedBox(height: 16),
           ],
           for (final member in members)
@@ -202,4 +213,51 @@ class _InviteDialogState extends ConsumerState<_InviteDialog> {
       FilledButton(onPressed: _busy ? null : _invite, child: Text(_busy ? 'Saving…' : 'Invite')),
     ],
   );
+}
+
+/// Lists people in the project's company who are not in the project yet.
+class _CompanyPicker extends ConsumerWidget {
+  const _CompanyPicker({required this.project, required this.company});
+
+  final Project project;
+  final Company company;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final workspace = ref.watch(workspaceProvider).asData?.value;
+    if (workspace == null) return const SizedBox(height: 120, child: LoadingRows());
+    final inProject = workspace.projectMembers(project.id).map((member) => member.userId).toSet();
+    final candidates = workspace.membersOfCompany(company.id)
+        .where((member) => !inProject.contains(member.userId))
+        .toList();
+    final theme = Theme.of(context);
+    return SafeArea(child: ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      children: [
+        Text('Add from ${company.name}', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 10),
+        if (candidates.isEmpty)
+          Text('Everyone in ${company.name} is already in this project.',
+            style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+        for (final member in candidates)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: PersonAvatar(workspace.person(member.userId), radius: 17),
+            title: Text(workspace.person(member.userId)?.displayName ?? 'Teammate'),
+            subtitle: Text([
+              if (member.jobTitle.isNotEmpty) member.jobTitle,
+              if (workspace.branch(member.branchId) case final branch?) branch.name,
+              if (workspace.department(member.departmentId) case final department?) department.name,
+            ].join(' · ')),
+            trailing: IconButton(
+              tooltip: 'Add to project',
+              icon: const Icon(Icons.add_circle_outline_rounded),
+              onPressed: () => tryAction(context,
+                () => ref.read(workspaceProvider.notifier).addProjectMember(project.id, member.userId)),
+            ),
+          ),
+      ],
+    ));
+  }
 }

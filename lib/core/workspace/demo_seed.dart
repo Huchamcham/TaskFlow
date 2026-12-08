@@ -47,6 +47,9 @@ Json demoSeed(DateTime now) {
         {
           'id': id, 'name': name, 'description': description,
           'owner_id': demoUserId, 'is_archived': false, 'created_at': ago(index),
+          'company_id': id == 'launch' ? 'northwind' : null,
+          'branch_id': id == 'launch' ? 'riyadh' : null,
+          'department_id': id == 'launch' ? 'marketing' : null,
         },
     ],
     'project_members': [
@@ -83,5 +86,27 @@ Json demoSeed(DateTime now) {
       },
     ],
     'project_invites': [],
+    'companies': [
+      {'id': 'northwind', 'name': 'Northwind Trading', 'owner_id': demoUserId, 'created_at': ago(30)},
+    ],
+    'branches': [
+      {'id': 'riyadh', 'company_id': 'northwind', 'name': 'Riyadh', 'location': 'Saudi Arabia'},
+      {'id': 'kl', 'company_id': 'northwind', 'name': 'Kuala Lumpur', 'location': 'Malaysia'},
+    ],
+    'departments': [
+      {'id': 'marketing', 'company_id': 'northwind', 'name': 'Marketing'},
+      {'id': 'design', 'company_id': 'northwind', 'name': 'Design'},
+    ],
+    'company_members': [
+      {'company_id': 'northwind', 'user_id': demoUserId, 'role': 'owner',
+        'branch_id': 'riyadh', 'department_id': 'marketing', 'job_title': 'Product manager'},
+      {'company_id': 'northwind', 'user_id': 'demo-sam', 'role': 'admin',
+        'branch_id': 'kl', 'department_id': 'design', 'job_title': 'Designer'},
+    ],
+    'company_invites': [],
+    'company_invite_links': [
+      {'id': 'demo-link', 'company_id': 'northwind', 'code': 'NWT-WELCOME', 'role': 'member',
+        'expires_at': null, 'uses': 1},
+    ],
   };
 }

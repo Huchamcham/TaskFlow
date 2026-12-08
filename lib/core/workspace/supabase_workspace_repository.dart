@@ -29,9 +29,16 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
         'TF002' => 'A project needs at least one section.',
         'TF003' => 'That person no longer belongs to this project.',
         'TF004' => 'Only one level of subtasks is allowed.',
-        'TF005' => 'The project owner must stay in the project.',
-        '42501' => 'Your project role does not allow this action.',
-        '22023' || '23514' => 'Check the information you entered and try again.',
+        'TF005' => error.message.contains('company')
+            ? 'The company owner must stay in the company.'
+            : 'The project owner must stay in the project.',
+        'TF006' => 'This invite code is invalid or has expired.',
+        'TF007' => 'Only people in this project\'s company can be added.',
+        // Access errors raised by the workspace API carry a readable reason.
+        '42501' => error.message.startsWith('permission denied')
+            ? 'Your role does not allow this action.'
+            : '${error.message}.',
+        '22023' || '23514' || '23503' => 'Check the information you entered and try again.',
         _ => 'Could not save the change. Refresh the workspace and try again.',
       });
     }

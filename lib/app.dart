@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,6 +9,8 @@ import 'core/ui.dart';
 import 'core/workspace/workspace_provider.dart';
 import 'features/auth/auth_repository.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/companies/companies_screen.dart';
+import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/members/members_screen.dart';
 import 'features/profile/profile_screen.dart';
@@ -48,7 +50,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/projects', builder: (context, state) => const ProjectsScreen(),
         routes: [
-          GoRoute(path: 'new', builder: (context, state) => const ProjectForm()),
+          GoRoute(path: 'new', builder: (context, state) => ProjectForm(
+            companyId: state.uri.queryParameters['company'],
+          )),
           GoRoute(
             path: ':projectId',
             builder: (context, state) => ProjectScreen(
@@ -69,6 +73,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
               )),
             ],
           ),
+        ],
+      ),
+      GoRoute(
+        path: '/companies', builder: (context, state) => const CompaniesScreen(),
+        routes: [
+          GoRoute(path: ':companyId', builder: (context, state) => CompanyScreen(
+            key: ValueKey(state.pathParameters['companyId']),
+            companyId: state.pathParameters['companyId']!,
+          )),
         ],
       ),
       GoRoute(path: '/my-tasks', builder: (context, state) => const MyTasksScreen()),

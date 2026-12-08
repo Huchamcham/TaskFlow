@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
 import '../../core/ui.dart';
@@ -73,6 +74,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
             ],
           )),
+          const SizedBox(height: 16),
+          SurfaceCard(
+            onTap: () => context.push('/companies'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.business_outlined, color: theme.colorScheme.primary),
+              title: const Text('Companies'),
+              subtitle: Text(switch (workspace.asData?.value.companies.length ?? 0) {
+                0 => 'Create a company or join one with a code',
+                1 => 'You belong to 1 company',
+                final count => 'You belong to $count companies',
+              }),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          ),
           const SizedBox(height: 25),
           Text('Appearance', style: theme.textTheme.titleLarge),
           const SizedBox(height: 10),

@@ -223,4 +223,71 @@ class WorkspaceController extends AsyncNotifier<Workspace> {
   Future<void> updateProfile(String name, String? avatarUrl) => _mutate(
     Operation.updateProfile, {'p_name': name, 'p_avatar_url': avatarUrl},
   );
+
+  // Companies ---------------------------------------------------------------
+
+  Future<String> createCompany(String name) async =>
+      (await _mutate(Operation.createCompany, {'p_name': name}))!;
+
+  Future<void> renameCompany(String id, String name) => _mutate(
+    Operation.updateCompany, {'p_id': id, 'p_name': name},
+  );
+
+  Future<void> deleteCompany(String id) => _mutate(Operation.deleteCompany, {'p_id': id});
+
+  Future<void> addBranch(String companyId, String name, String location) => _mutate(
+    Operation.addBranch, {'p_company_id': companyId, 'p_name': name, 'p_location': location},
+  );
+
+  Future<void> updateBranch(String id, String name, String location) => _mutate(
+    Operation.updateBranch, {'p_id': id, 'p_name': name, 'p_location': location},
+  );
+
+  Future<void> deleteBranch(String id) => _mutate(Operation.deleteBranch, {'p_id': id});
+
+  Future<void> addDepartment(String companyId, String name) => _mutate(
+    Operation.addDepartment, {'p_company_id': companyId, 'p_name': name},
+  );
+
+  Future<void> renameDepartment(String id, String name) => _mutate(
+    Operation.updateDepartment, {'p_id': id, 'p_name': name},
+  );
+
+  Future<void> deleteDepartment(String id) => _mutate(Operation.deleteDepartment, {'p_id': id});
+
+  Future<String?> inviteToCompany(String companyId, String email, CompanyRole role) => _mutate(
+    Operation.companyInvite, {'p_company_id': companyId, 'p_email': email, 'p_role': role.name},
+  );
+
+  Future<void> revokeCompanyInvite(String id) => _mutate(Operation.revokeCompanyInvite, {'p_id': id});
+
+  Future<String> createCompanyLink(String companyId, CompanyRole role, {int? days = 7}) async =>
+      (await _mutate(Operation.createCompanyLink, {
+        'p_company_id': companyId, 'p_role': role.name, 'p_days': days,
+      }))!;
+
+  Future<void> revokeCompanyLink(String id) => _mutate(Operation.revokeCompanyLink, {'p_id': id});
+
+  Future<String> joinCompany(String code) async =>
+      (await _mutate(Operation.joinCompany, {'p_code': code.trim()}))!;
+
+  Future<void> updateCompanyMember(String companyId, String userId, Json patch) => _mutate(
+    Operation.updateCompanyMember, {'p_company_id': companyId, 'p_user_id': userId, 'p_patch': patch},
+  );
+
+  Future<void> removeCompanyMember(String companyId, String userId) => _mutate(
+    Operation.removeCompanyMember, {'p_company_id': companyId, 'p_user_id': userId},
+  );
+
+  Future<void> setProjectCompany(String projectId, {String? companyId, String? branchId, String? departmentId}) =>
+      _mutate(Operation.setProjectCompany, {
+        'p_project_id': projectId,
+        'p_company_id': companyId,
+        'p_branch_id': companyId == null ? null : branchId,
+        'p_department_id': companyId == null ? null : departmentId,
+      });
+
+  Future<String?> addProjectMember(String projectId, String userId) => _mutate(
+    Operation.addProjectMember, {'p_project_id': projectId, 'p_user_id': userId},
+  );
 }

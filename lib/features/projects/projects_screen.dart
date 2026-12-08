@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -27,6 +27,11 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         automaticallyImplyLeading: false,
         title: const Wordmark(),
         actions: [
+          IconButton(
+            tooltip: 'Companies',
+            onPressed: () => context.push('/companies'),
+            icon: const Icon(Icons.business_outlined),
+          ),
           IconButton(
             tooltip: 'Your profile',
             onPressed: () => context.go('/profile'),
@@ -174,6 +179,7 @@ class _ProjectCard extends StatelessWidget {
     final tasks = workspace.projectTasks(project.id);
     final open = tasks.where((task) => !task.isDone).length;
     final members = workspace.projectMembers(project.id).length;
+    final placement = workspace.projectPlacement(project);
     final style = project.id.codeUnits.fold(0, (sum, value) => sum + value) % 3;
     final (icon, background, ink) = switch (style) {
       0 => (Icons.folder_open_rounded, palette.primaryContainer, palette.onPrimaryContainer),
@@ -191,6 +197,15 @@ class _ProjectCard extends StatelessWidget {
             Text(project.name, style: theme.textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
             Text('$open open ${open == 1 ? 'task' : 'tasks'}  ·  $members ${members == 1 ? 'member' : 'members'}', style: TextStyle(color: palette.onSurfaceVariant)),
+            if (placement != null) ...[
+              const SizedBox(height: 2),
+              Row(children: [
+                Icon(Icons.business_outlined, size: 14, color: palette.onSurfaceVariant),
+                const SizedBox(width: 4),
+                Expanded(child: Text(placement, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: palette.onSurfaceVariant))),
+              ]),
+            ],
           ],
         )),
         Icon(Icons.chevron_right_rounded, color: palette.onSurfaceVariant),

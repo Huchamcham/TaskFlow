@@ -10,7 +10,7 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
   DemoWorkspaceRepository(this._preferences)
     : _seed = jsonEncode(demoSeed(DateTime.now()));
 
-  static const storageKey = 'taskflow.demo.workspace.v1';
+  static const storageKey = 'taskflow.demo.workspace.v2';
   final DevicePreferences _preferences;
   final String _seed;
   int _sequence = 0;
@@ -49,6 +49,24 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
       Operation.removeMember => data.removeMember(p),
       Operation.revokeInvite => data.revokeInvite(p['p_id'] as String),
       Operation.updateProfile => data.updateProfile(p),
+      Operation.createCompany => data.createCompany(id, p),
+      Operation.updateCompany => data.updateCompany(p),
+      Operation.deleteCompany => data.deleteCompany(p['p_id'] as String),
+      Operation.addBranch => data.addBranch(id, p),
+      Operation.updateBranch => data.updateBranch(p),
+      Operation.deleteBranch => data.deleteBranch(p['p_id'] as String),
+      Operation.addDepartment => data.addDepartment(id, p),
+      Operation.updateDepartment => data.updateDepartment(p),
+      Operation.deleteDepartment => data.deleteDepartment(p['p_id'] as String),
+      Operation.companyInvite => data.companyInvite(id, p),
+      Operation.revokeCompanyInvite => data.removeRow('company_invites', p['p_id'] as String),
+      Operation.createCompanyLink => data.createCompanyLink(id, p),
+      Operation.revokeCompanyLink => data.removeRow('company_invite_links', p['p_id'] as String),
+      Operation.joinCompany => data.joinCompany(p),
+      Operation.updateCompanyMember => data.updateCompanyMember(p),
+      Operation.removeCompanyMember => data.removeCompanyMember(p),
+      Operation.setProjectCompany => data.setProjectCompany(p),
+      Operation.addProjectMember => data.addProjectMember(p),
     };
     await _preferences.write(storageKey, jsonEncode(data.json));
     return result;
@@ -60,7 +78,8 @@ class _DemoData {
 
   final Json json;
 
-  List<Json> _rows(String table) => (json[table] as List<dynamic>).cast<Json>();
+  // Workspaces saved by older versions have no company tables yet.
+  List<Json> _rows(String table) => ((json[table] ??= <dynamic>[]) as List<dynamic>).cast<Json>();
 
   Json _byId(String table, String id) =>
       _rows(table).where((row) => row['id'] == id).firstOrNull ??
@@ -322,5 +341,256 @@ class _DemoData {
   double nextPosition(Iterable<Json> items) {
     final sorted = items.toList()..sort(_compareRows);
     return positionBetween(sorted.isEmpty ? null : _position(sorted.last), null);
+  }
+
+  // Companies ---------------------------------------------------------------
+
+  CompanyRole? _role(String companyId) => _rows('company_members')
+      .where((row) => row['company_id'] == companyId && row['user_id'] == demoUserId)
+      .map((row) => CompanyRole.fromKey(row['role'] as String?))
+      .firstOrNull;
+
+  void _requireAdmin(String companyId) {
+    _byId('companies', companyId);
+    if (_role(companyId)?.canManage != true) {
+      throw const WorkspaceException('Company role does not allow this action.');
+    }
+  }
+
+  void _checkGrantable(String companyId, CompanyRole role) {
+    if (role == CompanyRole.owner) throw const WorkspaceException('Choose the admin or member role.');
+    if (role == CompanyRole.admin && _role(companyId) != CompanyRole.owner) {
+      throw const WorkspaceException('Only the company owner can make admins.');
+    }
+  }
+
+  String createCompany(String id, Json p) {
+    _rows('companies').add({
+      'id': id,
+      'name': p['p_name'],
+      'owner_id': demoUserId,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    _rows('company_members').add({'company_id': id, 'user_id': demoUserId, 'role': 'owner', 'job_title': ''});
+    return id;
+  }
+
+  String? updateCompany(Json p) {
+    final id = p['p_id'] as String;
+    _requireAdmin(id);
+    _byId('companies', id)['name'] = p['p_name'];
+    return null;
+  }
+
+  String? deleteCompany(String id) {
+    if (_role(id) != CompanyRole.owner) {
+      throw const WorkspaceException('Only the company owner can delete the company.');
+    }
+    for (final project in _rows('projects').where((row) => row['company_id'] == id)) {
+      project..['company_id'] = null..['branch_id'] = null..['department_id'] = null;
+    }
+    for (final table in ['branches', 'departments', 'company_members', 'company_invites', 'company_invite_links']) {
+      _rows(table).removeWhere((row) => row['company_id'] == id);
+    }
+    _rows('companies').removeWhere((row) => row['id'] == id);
+    return null;
+  }
+
+  String addBranch(String id, Json p) {
+    final companyId = p['p_company_id'] as String;
+    _requireAdmin(companyId);
+    _rows('branches').add({'id': id, 'company_id': companyId, 'name': p['p_name'], 'location': p['p_location'] ?? ''});
+    return id;
+  }
+
+  String? updateBranch(Json p) {
+    final branch = _byId('branches', p['p_id'] as String);
+    _requireAdmin(branch['company_id'] as String);
+    branch..['name'] = p['p_name']..['location'] = p['p_location'] ?? '';
+    return null;
+  }
+
+  String? deleteBranch(String id) {
+    final branch = _byId('branches', id);
+    _requireAdmin(branch['company_id'] as String);
+    for (final table in ['company_members', 'projects']) {
+      for (final row in _rows(table).where((row) => row['branch_id'] == id)) {
+        row['branch_id'] = null;
+      }
+    }
+    _rows('branches').remove(branch);
+    return null;
+  }
+
+  String addDepartment(String id, Json p) {
+    final companyId = p['p_company_id'] as String;
+    _requireAdmin(companyId);
+    _rows('departments').add({'id': id, 'company_id': companyId, 'name': p['p_name']});
+    return id;
+  }
+
+  String? updateDepartment(Json p) {
+    final department = _byId('departments', p['p_id'] as String);
+    _requireAdmin(department['company_id'] as String);
+    department['name'] = p['p_name'];
+    return null;
+  }
+
+  String? deleteDepartment(String id) {
+    final department = _byId('departments', id);
+    _requireAdmin(department['company_id'] as String);
+    for (final table in ['company_members', 'projects']) {
+      for (final row in _rows(table).where((row) => row['department_id'] == id)) {
+        row['department_id'] = null;
+      }
+    }
+    _rows('departments').remove(department);
+    return null;
+  }
+
+  String companyInvite(String id, Json p) {
+    final companyId = p['p_company_id'] as String;
+    final email = (p['p_email'] as String).trim().toLowerCase();
+    final role = CompanyRole.fromKey(p['p_role'] as String?);
+    _requireAdmin(companyId);
+    _checkGrantable(companyId, role);
+    final person = _rows('profiles').where((row) => row['demo_email'] == email).firstOrNull;
+    if (person != null) {
+      final members = _rows('company_members');
+      if (members.any((row) => row['company_id'] == companyId && row['user_id'] == person['id'])) {
+        return 'already_member';
+      }
+      members.add({'company_id': companyId, 'user_id': person['id'], 'role': role.name, 'job_title': ''});
+      return 'added';
+    }
+    final invites = _rows('company_invites');
+    invites.removeWhere((row) => row['company_id'] == companyId && row['email'] == email);
+    invites.add({'id': id, 'company_id': companyId, 'email': email, 'role': role.name});
+    return 'pending';
+  }
+
+  String createCompanyLink(String id, Json p) {
+    final companyId = p['p_company_id'] as String;
+    final role = CompanyRole.fromKey(p['p_role'] as String?);
+    _requireAdmin(companyId);
+    _checkGrantable(companyId, role);
+    final days = p['p_days'] as int?;
+    final code = 'DEMO${DateTime.now().microsecondsSinceEpoch.toRadixString(36).toUpperCase()}';
+    _rows('company_invite_links').add({
+      'id': id,
+      'company_id': companyId,
+      'code': code,
+      'role': role.name,
+      'expires_at': days == null ? null : DateTime.now().add(Duration(days: days)).toUtc().toIso8601String(),
+      'uses': 0,
+    });
+    return code;
+  }
+
+  String? removeRow(String table, String id) {
+    final row = _byId(table, id);
+    _requireAdmin(row['company_id'] as String);
+    _rows(table).remove(row);
+    return null;
+  }
+
+  String joinCompany(Json p) {
+    final code = (p['p_code'] as String).trim();
+    final link = _rows('company_invite_links').where((row) => row['code'] == code).firstOrNull;
+    final expires = link == null ? null : DateTime.tryParse('${link['expires_at']}');
+    if (link == null || (expires != null && !expires.isAfter(DateTime.now()))) {
+      throw const WorkspaceException('This invite code is invalid or has expired.');
+    }
+    final companyId = link['company_id'] as String;
+    if (_role(companyId) == null) {
+      _rows('company_members').add({'company_id': companyId, 'user_id': demoUserId, 'role': link['role'], 'job_title': ''});
+      link['uses'] = ((link['uses'] as num?) ?? 0) + 1;
+    }
+    return companyId;
+  }
+
+  Json _companyMember(String companyId, String userId) =>
+      _rows('company_members')
+          .where((row) => row['company_id'] == companyId && row['user_id'] == userId)
+          .firstOrNull ??
+      (throw const WorkspaceException('This person is no longer in the company.'));
+
+  String? updateCompanyMember(Json p) {
+    final companyId = p['p_company_id'] as String;
+    final userId = p['p_user_id'] as String;
+    final patch = p['p_patch'] as Json;
+    final member = _companyMember(companyId, userId);
+    final caller = _role(companyId);
+    final target = CompanyRole.fromKey(member['role'] as String?);
+    final self = userId == demoUserId;
+    if (!self && (caller == CompanyRole.member || (caller == CompanyRole.admin && target != CompanyRole.member))) {
+      throw const WorkspaceException('Company role does not allow this action.');
+    }
+    if (patch.containsKey('role')) {
+      if (caller != CompanyRole.owner || target == CompanyRole.owner) {
+        throw const WorkspaceException('Only the company owner can change roles.');
+      }
+      _checkGrantable(companyId, CompanyRole.fromKey(patch['role'] as String?));
+    }
+    member.addAll(patch);
+    return null;
+  }
+
+  String? removeCompanyMember(Json p) {
+    final companyId = p['p_company_id'] as String;
+    final userId = p['p_user_id'] as String;
+    final member = _companyMember(companyId, userId);
+    final caller = _role(companyId);
+    final target = CompanyRole.fromKey(member['role'] as String?);
+    if (target == CompanyRole.owner) {
+      throw const WorkspaceException('The company owner must stay in the company.');
+    }
+    if (userId != demoUserId &&
+        !(caller == CompanyRole.owner || (caller == CompanyRole.admin && target == CompanyRole.member))) {
+      throw const WorkspaceException('Company role does not allow this action.');
+    }
+    final projectIds = _rows('projects')
+        .where((row) => row['company_id'] == companyId && row['owner_id'] != userId)
+        .map((row) => row['id'])
+        .toSet();
+    _rows('project_members').removeWhere((row) => row['user_id'] == userId && projectIds.contains(row['project_id']));
+    _rows('company_members').remove(member);
+    return null;
+  }
+
+  String? setProjectCompany(Json p) {
+    final project = _byId('projects', p['p_project_id'] as String);
+    final companyId = p['p_company_id'] as String?;
+    if (project['owner_id'] != demoUserId) {
+      throw const WorkspaceException('Only the project owner can change this.');
+    }
+    if (companyId != null && _role(companyId) == null) {
+      throw const WorkspaceException('Join the company before adding projects to it.');
+    }
+    final branchId = p['p_branch_id'] as String?;
+    final departmentId = p['p_department_id'] as String?;
+    if ((branchId != null && _byId('branches', branchId)['company_id'] != companyId) ||
+        (departmentId != null && _byId('departments', departmentId)['company_id'] != companyId)) {
+      throw const WorkspaceException('Choose a branch or department in this company.');
+    }
+    project
+      ..['company_id'] = companyId
+      ..['branch_id'] = companyId == null ? null : branchId
+      ..['department_id'] = companyId == null ? null : departmentId;
+    return null;
+  }
+
+  String addProjectMember(Json p) {
+    final projectId = p['p_project_id'] as String;
+    final userId = p['p_user_id'] as String;
+    final project = _byId('projects', projectId);
+    final companyId = project['company_id'] as String?;
+    if (companyId == null || !_rows('company_members').any((row) => row['company_id'] == companyId && row['user_id'] == userId)) {
+      throw const WorkspaceException("Only people in this project's company can be added.");
+    }
+    final members = _rows('project_members');
+    if (members.any((row) => row['project_id'] == projectId && row['user_id'] == userId)) return 'already_member';
+    members.add({'project_id': projectId, 'user_id': userId, 'role': 'member'});
+    return 'added';
   }
 }
