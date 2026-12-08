@@ -1,0 +1,87 @@
+import '../../features/auth/auth_repository.dart';
+import 'workspace.dart';
+
+Json demoSeed(DateTime now) {
+  final day = calendarDay(now);
+  String due(int offset) => dateKey(DateTime(day.year, day.month, day.day + offset));
+  String ago(int days) => now.subtract(Duration(days: days)).toUtc().toIso8601String();
+
+  final projects = [
+    ('launch', 'Product launch', 'Coordinate the announcement, creative assets, and release checklist.'),
+    ('site', 'Website refresh', 'Improve the onboarding pages and publish the new design.'),
+    ('welcome', 'Client onboarding', 'Give new clients a clear first-week plan.'),
+  ];
+  const sectionNames = ['To Do', 'In Progress', 'Done'];
+
+  Json task(String id, String project, int column, String title, {
+    String? parent,
+    String? assignee,
+    int? days,
+    String description = '',
+    String priority = 'medium',
+    String status = 'todo',
+    int position = 1000,
+  }) => {
+    'id': id,
+    'project_id': project,
+    'section_id': parent == null ? '$project-$column' : null,
+    'parent_task_id': parent,
+    'title': title,
+    'description': description,
+    'assignee_id': assignee,
+    'due_date': days == null ? null : due(days),
+    'priority': priority,
+    'status': status,
+    'position': position,
+    'completed_at': status == 'done' ? ago(1) : null,
+  };
+
+  return {
+    'profiles': [
+      {'id': demoUserId, 'full_name': 'Alex Rivera', 'demo_email': 'alex@taskflow.example'},
+      {'id': 'demo-sam', 'full_name': 'Sam Lee', 'demo_email': 'sam@taskflow.example'},
+      {'id': 'demo-jules', 'full_name': 'Jules Park', 'demo_email': 'jules@taskflow.example'},
+    ],
+    'projects': [
+      for (final (index, (id, name, description)) in projects.indexed)
+        {
+          'id': id, 'name': name, 'description': description,
+          'owner_id': demoUserId, 'is_archived': false, 'created_at': ago(index),
+        },
+    ],
+    'project_members': [
+      for (final (id, _, _) in projects)
+        {'project_id': id, 'user_id': demoUserId, 'role': 'owner'},
+      {'project_id': 'launch', 'user_id': 'demo-sam', 'role': 'member'},
+      {'project_id': 'launch', 'user_id': 'demo-jules', 'role': 'member'},
+      {'project_id': 'site', 'user_id': 'demo-jules', 'role': 'member'},
+    ],
+    'sections': [
+      for (final (id, _, _) in projects)
+        for (final (index, name) in sectionNames.indexed)
+          {'id': '$id-$index', 'project_id': id, 'name': name, 'position': (index + 1) * 1000},
+    ],
+    'tasks': [
+      task('announce', 'launch', 0, 'Draft launch announcement', assignee: demoUserId, days: 0, priority: 'high',
+        description: 'Write a short email and an in-app announcement. Share the draft with the team before publishing.'),
+      task('schedule', 'launch', 0, 'Schedule the release posts', assignee: 'demo-sam', days: 3, position: 2000),
+      task('visuals', 'launch', 1, 'Review the launch visuals', assignee: 'demo-jules', days: 1, status: 'in_progress'),
+      task('brief', 'launch', 2, 'Approve the launch brief', assignee: demoUserId, status: 'done'),
+      task('email', 'launch', 0, 'Outline the email', parent: 'announce', status: 'done'),
+      task('app-copy', 'launch', 0, 'Draft the in-app message', parent: 'announce', position: 2000),
+      task('access', 'site', 1, 'Check form accessibility', assignee: demoUserId, days: -1, priority: 'high', status: 'in_progress'),
+      task('assets', 'site', 0, 'Export the new illustrations', assignee: 'demo-jules', days: 5, priority: 'low'),
+      task('handbook', 'welcome', 0, 'Update the welcome guide', assignee: demoUserId, days: 7),
+      task('checklist', 'welcome', 2, 'Agree on the intake checklist', status: 'done'),
+    ],
+    'comments': [
+      {
+        'id': 'demo-comment', 'task_id': 'announce', 'author_id': 'demo-sam',
+        'body': 'I added the release date to the brief. Let me know when the draft is ready for review.',
+        'mention_ids': [demoUserId],
+        'created_at': ago(1),
+      },
+    ],
+    'project_invites': [],
+  };
+}

@@ -1,0 +1,289 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/device_preferences.dart';
+import '../../core/ui.dart';
+import '../../core/workspace/workspace.dart';
+import '../../core/workspace/workspace_provider.dart';
+import '../auth/auth_repository.dart';
+import '../home/home_preferences.dart';
+import '../tasks/quick_task_sheet.dart';
+import '../tasks/task_tile.dart';
+import 'project_board.dart';
+
+class ProjectScreen extends ConsumerStatefulWidget {
+  const ProjectScreen({super.key, required this.projectId});
+  final String projectId;
+
+  @override
+  ConsumerState<ProjectScreen> createState() => _ProjectScreenState();
+}
+
+class _ProjectScreenState extends ConsumerState<ProjectScreen> {
+  bool _board = false;
+  bool _pickedView = false;
+  bool _showCompleted = false;
+  bool _visitSaved = false;
+  final _collapsed = <String>{};
+
+  String get _route => '/projects/${widget.projectId}';
+  String get _viewKey => 'taskflow.view.${widget.projectId}';
+  WorkspaceController get _actions => ref.read(workspaceProvider.notifier);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadView();
+  }
+
+  Future<void> _loadView() async {
+    try {
+      final saved = await ref.read(preferencesProvider).read(_viewKey);
+      if (mounted && !_pickedView && saved == 'board') setState(() => _board = true);
+    } catch (_) {
+      // The list remains available when device preferences cannot be read.
+    }
+  }
+
+  Future<void> _selectView(bool board) async {
+    if (_board == board) return;
+    setState(() { _board = board; _pickedView = true; });
+    await tryAction(context, () => ref.read(preferencesProvider).write(_viewKey, board ? 'board' : 'list'));
+  }
+
+  void _openTask(String id) => context.push('$_route/tasks/$id');
+
+  Future<void> _quickAdd(List<Section> sections, String sectionId) async {
+    final taskId = await quickAddTask(context, projectId: widget.projectId, sections: sections, sectionId: sectionId);
+    if (mounted && taskId != null) _openTask(taskId);
+  }
+
+  Future<void> _addSection() async {
+    final name = await requestText(context, title: 'New section', label: 'Section name', submitLabel: 'Add section');
+    if (mounted && name != null) await tryAction(context, () => _actions.addSection(widget.projectId, name));
+  }
+
+  Future<void> _changeSection(_SectionAction action, Section section) async {
+    switch (action) {
+      case _SectionAction.rename:
+        final name = await requestText(context, title: 'Rename section', label: 'Section name', submitLabel: 'Save', initial: section.name);
+        if (mounted && name != null) await tryAction(context, () => _actions.renameSection(section.id, name));
+      case _SectionAction.earlier:
+        await tryAction(context, () => _actions.shiftSection(section.id, -1));
+      case _SectionAction.later:
+        await tryAction(context, () => _actions.shiftSection(section.id, 1));
+      case _SectionAction.delete:
+        final confirmed = await confirmAction(context, title: 'Delete ${section.name}?',
+          message: 'Its tasks will move to the first remaining section.', button: 'Delete section');
+        if (mounted && confirmed) await tryAction(context, () => _actions.deleteSection(section.id));
+    }
+  }
+
+  Future<void> _projectAction(_ProjectAction action, Project project) async {
+    switch (action) {
+      case _ProjectAction.edit:
+        await context.push<void>('$_route/edit');
+      case _ProjectAction.archive:
+        final changed = await tryAction(context, () => _actions.updateProject(project, archived: !project.archived));
+        if (mounted && changed) showNotice(context, project.archived ? 'Project restored.' : 'Project archived. Find it under Archived.');
+      case _ProjectAction.delete:
+        final confirmed = await confirmAction(context, title: 'Delete ${project.name}?',
+          message: 'This permanently deletes its sections, tasks, subtasks, and comments.', button: 'Delete project');
+        if (!mounted || !confirmed) return;
+        final removed = await tryAction(context, () => _actions.deleteProject(project.id));
+        if (mounted && removed) context.go('/projects');
+    }
+  }
+
+  Widget _sectionMenu(Section section, int index, int count) => PopupMenuButton<_SectionAction>(
+    tooltip: 'Options for ${section.name}',
+    onSelected: (action) => _changeSection(action, section),
+    itemBuilder: (context) => [
+      const PopupMenuItem(value: _SectionAction.rename, child: Text('Rename section')),
+      PopupMenuItem(value: _SectionAction.earlier, enabled: index > 0, child: const Text('Move earlier')),
+      PopupMenuItem(value: _SectionAction.later, enabled: index < count - 1, child: const Text('Move later')),
+      PopupMenuItem(value: _SectionAction.delete, enabled: count > 1, child: const Text('Delete section')),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final workspace = ref.watch(workspaceProvider).asData?.value;
+    final project = workspace?.project(widget.projectId);
+    if (project != null && !_visitSaved) {
+      _visitSaved = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) recordHomeVisit(ref, project.id);
+      });
+    }
+    final sections = workspace?.projectSections(widget.projectId) ?? [];
+    final userId = ref.watch(sessionProvider).value?.id;
+    return Scaffold(
+      appBar: AppBar(title: Text(project?.name ?? 'Project'), actions: [
+        if (project != null) ...[
+          IconButton(tooltip: 'Project members', icon: const Icon(Icons.group_outlined), onPressed: () => context.push('$_route/members')),
+          if (project.ownerId == userId)
+            PopupMenuButton<_ProjectAction>(
+              tooltip: 'Project options',
+              onSelected: (action) => _projectAction(action, project),
+              itemBuilder: (context) => [
+                const PopupMenuItem(value: _ProjectAction.edit, child: Text('Edit project')),
+                PopupMenuItem(value: _ProjectAction.archive, child: Text(project.archived ? 'Restore project' : 'Archive project')),
+                const PopupMenuItem(value: _ProjectAction.delete, child: Text('Delete project')),
+              ],
+            ),
+        ],
+      ]),
+      body: WorkspaceGate(builder: (data) {
+        if (project == null) {
+          return Center(child: EmptyPanel(
+            icon: Icons.folder_off_outlined, title: 'Project unavailable',
+            message: 'It may have been removed or your access changed.',
+            action: FilledButton.tonal(onPressed: () => context.go('/projects'), child: const Text('Go to projects')),
+          ));
+        }
+        return _projectBody(project, sections, data);
+      }),
+      floatingActionButton: project == null || sections.isEmpty ? null : FloatingActionButton.extended(
+        heroTag: 'create-task',
+        onPressed: () => _quickAdd(sections, sections.first.id),
+        icon: const Icon(Icons.add_rounded), label: const Text('New task'),
+      ),
+    );
+  }
+
+  Widget _projectBody(Project project, List<Section> sections, Workspace workspace) {
+    final colors = Theme.of(context).colorScheme;
+    final tasks = workspace.projectTasks(project.id);
+    final complete = tasks.where((task) => task.isDone).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 9),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (project.archived) const Chip(avatar: Icon(Icons.archive_outlined), label: Text('Archived')),
+          if (project.description.isNotEmpty)
+            Text(project.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: colors.onSurfaceVariant)),
+          Padding(
+            padding: const EdgeInsets.only(top: 7, bottom: 9),
+            child: Text('$complete of ${tasks.length} tasks complete', style: Theme.of(context).textTheme.labelMedium),
+          ),
+          Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('List'), icon: Icon(Icons.format_list_bulleted_rounded)),
+                ButtonSegment(value: true, label: Text('Board'), icon: Icon(Icons.view_kanban_outlined)),
+              ],
+              selected: {_board}, onSelectionChanged: (selection) => _selectView(selection.single),
+            ),
+            TextButton.icon(onPressed: _addSection, icon: const Icon(Icons.add), label: const Text('Section')),
+          ]),
+        ]),
+      ),
+      if (!_board)
+        Align(alignment: Alignment.centerLeft, child: Padding(
+          padding: const EdgeInsets.only(left: 20, bottom: 8),
+          child: FilterChip(
+            label: const Text('Show completed'), selected: _showCompleted,
+            onSelected: (value) => setState(() => _showCompleted = value),
+          ),
+        )),
+      Expanded(child: sections.isEmpty
+        ? Center(child: EmptyPanel(icon: Icons.view_column_outlined, title: 'No sections yet',
+          action: FilledButton.tonal(onPressed: _addSection, child: const Text('Add section'))))
+        : _board ? ProjectBoard(
+          sections: sections, workspace: workspace, sectionMenu: _sectionMenu,
+          onOpen: _openTask,
+          onAdd: (id) => _quickAdd(sections, id),
+          onToggle: (id, done) => tryAction(context, () => _actions.toggleTask(id, done)),
+          onMove: (id, sectionId, beforeId) => tryAction(context, () => _actions.moveTask(id, sectionId, beforeId: beforeId)),
+        ) : _sectionList(sections, workspace)),
+    ]);
+  }
+
+  Widget _sectionList(List<Section> sections, Workspace workspace) => RefreshIndicator(
+    onRefresh: _actions.refresh,
+    child: ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 3, 20, 96),
+      children: [for (final (index, section) in sections.indexed)
+        _SectionList(
+          section: section, workspace: workspace, menu: _sectionMenu(section, index, sections.length),
+          expanded: !_collapsed.contains(section.id), showCompleted: _showCompleted,
+          toggle: () => setState(() {
+            if (!_collapsed.remove(section.id)) _collapsed.add(section.id);
+          }),
+          onAdd: () => _quickAdd(sections, section.id), onOpen: _openTask,
+          onDone: (id, value) => tryAction(context, () => _actions.toggleTask(id, value)),
+        ),
+      ],
+    ),
+  );
+}
+
+enum _SectionAction { rename, earlier, later, delete }
+enum _ProjectAction { edit, archive, delete }
+
+class _SectionList extends StatelessWidget {
+  const _SectionList({
+    required this.section, required this.workspace, required this.menu,
+    required this.expanded, required this.showCompleted, required this.toggle,
+    required this.onAdd, required this.onOpen, required this.onDone,
+  });
+
+  final Section section;
+  final Workspace workspace;
+  final Widget menu;
+  final bool expanded;
+  final bool showCompleted;
+  final VoidCallback toggle;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onOpen;
+  final void Function(String, bool) onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tasks = workspace.sectionTasks(section.id);
+    final visible = showCompleted ? tasks : tasks.where((task) => !task.isDone).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 13),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Semantics(
+            expanded: expanded,
+            child: InkWell(
+              onTap: toggle,
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(children: [
+                  Icon(expanded ? Icons.expand_more_rounded : Icons.chevron_right_rounded),
+                  const SizedBox(width: 5),
+                  Flexible(child: Text(section.name, style: theme.textTheme.titleMedium)),
+                  const SizedBox(width: 7),
+                  Text('${visible.length}', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                ]),
+              ),
+            ),
+          )),
+          IconButton(tooltip: 'Add task to ${section.name}', onPressed: onAdd, icon: const Icon(Icons.add_rounded)),
+          menu,
+        ]),
+        if (expanded) ...[
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 5, 0, 5),
+              child: Text(tasks.isEmpty ? 'No tasks yet' : 'All tasks completed', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+            ),
+          for (final task in visible) ...[
+            const SizedBox(height: 6),
+            TaskTile(key: ValueKey(task.id), task: task, workspace: workspace,
+              onOpen: () => onOpen(task.id), onToggle: (value) => onDone(task.id, value)),
+          ],
+        ],
+      ]),
+    );
+  }
+}

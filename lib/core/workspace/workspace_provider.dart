@@ -1,0 +1,226 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../features/auth/auth_repository.dart';
+import '../device_preferences.dart';
+import 'demo_workspace_repository.dart';
+import 'supabase_workspace_repository.dart';
+import 'workspace.dart';
+import 'workspace_repository.dart';
+
+final workspaceRepositoryProvider = Provider<WorkspaceRepository>((ref) {
+  final client = ref.watch(supabaseProvider);
+  return client == null
+      ? DemoWorkspaceRepository(ref.watch(preferencesProvider))
+      : SupabaseWorkspaceRepository(client);
+});
+
+final workspaceProvider = AsyncNotifierProvider<WorkspaceController, Workspace>(
+  WorkspaceController.new,
+);
+
+final workspaceSyncIssueProvider = NotifierProvider<WorkspaceSyncIssue, bool>(
+  WorkspaceSyncIssue.new,
+);
+
+class WorkspaceSyncIssue extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(sessionProvider.select((session) => session.value?.id));
+    return false;
+  }
+
+  void setIssue(bool issue) => state = issue;
+}
+
+class WorkspaceController extends AsyncNotifier<Workspace> {
+  Future<void> _queue = Future.value();
+  int _generation = 0;
+
+  @override
+  Future<Workspace> build() async {
+    final userId = ref.watch(sessionProvider.select((session) => session.value?.id));
+    final repository = ref.watch(workspaceRepositoryProvider);
+    final generation = ++_generation;
+    if (userId == null) return const Workspace();
+
+    Timer? debounce;
+    var initialLoadFinished = false;
+    var refreshAfterLoad = false;
+    void scheduleRefresh() {
+      debounce?.cancel();
+      debounce = Timer(const Duration(milliseconds: 220), () {
+        if (generation == _generation) unawaited(refresh());
+      });
+    }
+    final subscription = repository.changes(userId).listen((_) {
+      if (initialLoadFinished) {
+        scheduleRefresh();
+      } else {
+        refreshAfterLoad = true;
+      }
+    });
+    ref.onDispose(() {
+      _generation++;
+      debounce?.cancel();
+      unawaited(subscription.cancel());
+    });
+    try {
+      return await repository.fetch();
+    } finally {
+      initialLoadFinished = true;
+      if (refreshAfterLoad && generation == _generation) scheduleRefresh();
+    }
+  }
+
+  Future<void> refresh() {
+    if (ref.read(sessionProvider).value == null) return Future.value();
+    final generation = _generation;
+    final repository = ref.read(workspaceRepositoryProvider);
+    return _serialize(() => _fetch(repository, generation));
+  }
+
+  Future<void> _fetch(WorkspaceRepository repository, int generation) async {
+    if (generation != _generation) return;
+    final lastGood = state.asData;
+    if (lastGood == null) state = const AsyncLoading();
+    final result = await AsyncValue.guard(repository.fetch);
+    if (generation != _generation) return;
+    ref.read(workspaceSyncIssueProvider.notifier).setIssue(result.hasError);
+    if (!result.hasError || lastGood == null) state = result;
+  }
+
+  Future<T> _serialize<T>(Future<T> Function() work) {
+    final next = _queue.then((_) => work());
+    _queue = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
+  }
+
+  Future<String?> _mutate(
+    Operation operation,
+    Json arguments, {
+    Workspace Function(Workspace)? optimistic,
+  }) {
+    final repository = ref.read(workspaceRepositoryProvider);
+    final generation = _generation;
+    return _serialize(() async {
+      if (generation != _generation) {
+        throw const WorkspaceException('The session changed. Reopen the workspace.');
+      }
+      final before = state.asData?.value;
+      if (before != null && optimistic != null) state = AsyncData(optimistic(before));
+      late final String? result;
+      try {
+        result = await repository.mutate(operation, arguments);
+      } catch (_) {
+        if (before != null && optimistic != null && generation == _generation) {
+          state = AsyncData(before);
+        }
+        rethrow;
+      }
+      await _fetch(repository, generation);
+      return result;
+    });
+  }
+
+  Future<String> createProject(String name, String description) async =>
+      (await _mutate(Operation.createProject, {
+        'p_name': name, 'p_description': description,
+      }))!;
+
+  Future<void> updateProject(Project project, {
+    String? name, String? description, bool? archived,
+  }) => _mutate(Operation.updateProject, {
+    'p_id': project.id,
+    'p_patch': {
+      if (name != null && name != project.name) 'name': name,
+      if (description != null && description != project.description) 'description': description,
+      if (archived != null && archived != project.archived) 'is_archived': archived,
+    },
+  });
+
+  Future<void> deleteProject(String id) => _mutate(Operation.deleteProject, {'p_id': id});
+
+  Future<void> addSection(String projectId, String name) => _mutate(
+    Operation.addSection, {'p_project_id': projectId, 'p_name': name},
+  );
+
+  Future<void> renameSection(String id, String name) => _mutate(
+    Operation.renameSection, {'p_id': id, 'p_name': name},
+  );
+
+  Future<void> shiftSection(String id, int direction) => _mutate(
+    Operation.shiftSection, {'p_id': id, 'p_direction': direction},
+  );
+
+  Future<void> deleteSection(String id) => _mutate(Operation.deleteSection, {'p_id': id});
+
+  Future<String> addTask({
+    required String projectId, required String title, String? sectionId, String? parentId,
+  }) async => (await _mutate(Operation.addTask, {
+    'p_project_id': projectId, 'p_title': title, 'p_section_id': sectionId, 'p_parent_id': parentId,
+  }))!;
+
+  Future<void> updateTask(String id, Json patch) => _mutate(
+    Operation.updateTask, {'p_id': id, 'p_patch': patch},
+    optimistic: (workspace) {
+      final task = workspace.task(id);
+      return task == null ? workspace : workspace.replacingTask(task.withEdits(patch));
+    },
+  );
+
+  Future<void> toggleTask(String id, bool completed) {
+    final status = completed ? TaskStatus.done : TaskStatus.todo;
+    return _mutate(Operation.updateTask, {
+      'p_id': id, 'p_patch': {'status': status.key},
+    }, optimistic: (workspace) {
+      final task = workspace.task(id);
+      return task == null ? workspace : workspace.replacingTask(task.withStatus(status));
+    });
+  }
+
+  Future<void> moveTask(String id, String sectionId, {String? beforeId}) => _mutate(
+    Operation.moveTask,
+    {'p_id': id, 'p_section_id': sectionId, 'p_before_id': beforeId},
+    optimistic: (workspace) {
+      final task = workspace.task(id);
+      if (task == null || id == beforeId) return workspace;
+      final siblings = workspace.sectionTasks(sectionId).where((other) => other.id != id).toList();
+      final index = beforeId == null ? siblings.length : siblings.indexWhere((other) => other.id == beforeId);
+      if (index < 0) return workspace;
+      final previous = index > 0 ? siblings[index - 1].position : null;
+      final next = index < siblings.length ? siblings[index].position : null;
+      return workspace.replacingTask(task.moveTo(sectionId, positionBetween(previous, next)));
+    },
+  );
+
+  Future<void> deleteTask(String id) => _mutate(Operation.deleteTask, {'p_id': id});
+
+  Future<void> addComment(String taskId, String body, {List<String> mentionIds = const []}) =>
+      mentionIds.isEmpty
+          ? _mutate(Operation.addComment, {'p_id': taskId, 'p_body': body})
+          : _mutate(Operation.addCommentWithMentions, {
+            'p_id': taskId, 'p_body': body, 'p_mention_ids': mentionIds,
+          });
+
+  Future<void> editComment(String commentId, String body) => _mutate(
+    Operation.updateComment, {'p_id': commentId, 'p_body': body},
+  );
+
+  Future<void> deleteComment(String commentId) => _mutate(Operation.deleteComment, {'p_id': commentId});
+
+  Future<String?> invite(String projectId, String email) => _mutate(
+    Operation.invite, {'p_project_id': projectId, 'p_email': email},
+  );
+
+  Future<void> removeMember(String projectId, String userId) => _mutate(
+    Operation.removeMember, {'p_project_id': projectId, 'p_user_id': userId},
+  );
+
+  Future<void> revokeInvite(String inviteId) => _mutate(Operation.revokeInvite, {'p_id': inviteId});
+
+  Future<void> updateProfile(String name, String? avatarUrl) => _mutate(
+    Operation.updateProfile, {'p_name': name, 'p_avatar_url': avatarUrl},
+  );
+}

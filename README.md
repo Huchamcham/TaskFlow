@@ -1,0 +1,77 @@
+# TaskFlow
+
+TaskFlow is a Flutter app for small teams to organize projects, assign work, and track tasks in lists or on a Kanban board. The same app can run with sample projects on one device or connect to Supabase for team collaboration.
+
+## Run the mobile demo
+
+Install the latest stable Flutter SDK (3.47 or newer) and set up an Android emulator or phone. Use a Mac with Xcode for iOS builds. [Flutter installation guide](https://docs.flutter.dev/install)
+
+Run these commands from the `taskflow` folder.
+
+```sh
+flutter pub get
+dart run tool/setup_mobile.dart --android-only
+flutter devices
+flutter run
+```
+
+The setup command generates the Flutter Android runner and configures the auth callback. Omit `--android-only` to generate both mobile runners. Existing runner folders are preserved.
+
+The demo opens **Home** with sample projects, due tasks, and project progress. Use the sliders icon to show, hide, and reorder Home cards. Layout preferences, recent tasks, and comment drafts are saved on the device for each account. Open **Profile → Appearance** to choose **System**, **Light**, or **Dark**. In a project, tap **Board** and hold a card to drag it. The task details screen also has a **Move task** action.
+
+In a task comment, use the **@** button to select teammates. The comment appears in **Comments mentioning me** on each selected teammate’s Home screen. For a linked Supabase project, apply `0004_comment_mentions.sql` with `supabase db push` to enable posting mentions.
+
+### Installable Android demo
+
+With the Android SDK configured, run `flutter build apk --debug`. The file is `build/app/outputs/flutter-apk/app-debug.apk`. The included CI workflow builds the same APK as an artifact named `taskflow-demo-apk` when the source is added to a GitHub repository.
+
+## Connect a Supabase project
+
+1. Start a local stack with `supabase start`, or link a new hosted Supabase project with `supabase link --project-ref YOUR_PROJECT_REF` and apply the migrations with `supabase db push`. The local stack applies the sample data. For a hosted workspace, apply only the migrations.
+2. Enable email/password signup, set the minimum password length to at least eight, and enable **Confirm email**. Add `com.hucham.taskflow://auth-callback` to the allowed redirect URLs. Keep Realtime enabled. The client subscribes to private channels.
+3. Run with the project URL and the **publishable** key. The legacy anon key also works. Keep any service-role keys and private credentials on the server.
+
+```sh
+flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
+```
+
+On the Android emulator, use `http://10.0.2.2:54321` for local Supabase and use the local publishable key from `supabase status`. The generated Android debug runner allows local HTTP. For local email confirmation, open Mailpit at `http://127.0.0.1:54324` on your development computer and open the confirmation link from a browser that can reach the local Auth endpoint. If you test confirmation on a physical device, use a reachable local network address for both the app and Auth link or use a hosted development project.
+
+The local seed includes `alex@taskflow.example` (owner), `sam@taskflow.example` (member), and `jules@taskflow.example` (outside the seeded project). Their local-only password is `TaskFlowDemo123!`.
+
+### Invitation behavior
+
+Inviting a verified account adds the person to the project. A new address is saved under **Pending invitations**. Use **Copy invitation text** to share it with a teammate. The membership is granted when that teammate confirms the matching address. Supabase sends the signup confirmation email through its Auth configuration.
+
+## How it is built
+
+| Area | Implementation |
+| --- | --- |
+| Mobile | Flutter Material 3, with original Light and Dark palettes |
+| State and routing | Riverpod controllers and a go_router session guard |
+| Data | Immutable Dart models and repository adapters for demo data and Supabase |
+| Database | Seven Postgres tables with Row Level Security and checked mutation functions |
+| Live updates | Private per-account Realtime notifications followed by an authorized refresh |
+
+The workspace snapshot loads the data visible to the signed-in account in one request. This keeps the list, board, and project counters consistent for the small teams in the brief. Individual task edits send only the changed fields. Board moves show immediately and roll back if the save is rejected.
+
+### Improvements from the brief
+
+- Confirmed email addresses claim invitations. The profile directory stores names and avatars, with emails kept in Supabase Auth.
+- Database constraints keep tasks, sections, subtasks, and assignees inside their own project. Removing a member clears their assignments in that project.
+- Task moves and section deletion run within a project transaction. Task status stays independent of the board column, and the database sets or clears the completion timestamp.
+- Users can move a card from task details, which gives them a tap-based alternative to dragging. Failed saves preserve the task draft and offer a retry.
+
+## Verify before release
+
+```sh
+flutter analyze
+flutter test
+supabase test db
+```
+
+The Flutter suites cover theme persistence, the demo workspace, quick-add and autosave, list and board preference, auth-form validation, and rollback after a rejected move. The database suite exercises access from different accounts, invitation claiming, permissions, and task and section rules.
+
+For the two-device check, sign in as Alex on one device and Sam on the other. Move a card and post a comment as Alex. Sam should see both changes automatically. Sign in as Jules before inviting that account and check that the project is hidden. Remove Sam and check that the project disappears from Sam’s account and their project assignments clear. Finally, restart in both Light and Dark mode and review the list, board, task details, and dialogs at a larger system text size.
+
+The source is ready for these checks. Flutter builds, device behavior, and hosted Supabase collaboration still need to be verified with the relevant SDKs and two test sessions.

@@ -1,0 +1,138 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/theme.dart';
+import 'core/ui.dart';
+import 'core/workspace/workspace_provider.dart';
+import 'features/auth/auth_repository.dart';
+import 'features/auth/auth_screen.dart';
+import 'features/home/home_screen.dart';
+import 'features/members/members_screen.dart';
+import 'features/profile/profile_screen.dart';
+import 'features/projects/project_form.dart';
+import 'features/projects/project_screen.dart';
+import 'features/projects/projects_screen.dart';
+import 'features/tasks/my_tasks_screen.dart';
+import 'features/tasks/task_detail_screen.dart';
+
+final _routerProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefresh();
+  ref.listen(sessionProvider, (_, _) => refresh.update());
+  final router = GoRouter(
+    initialLocation: '/',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final session = ref.read(sessionProvider);
+      final path = state.uri.path;
+      final authPage = path == '/login' || path == '/signup';
+      if (session.isLoading && !session.hasValue) return path == '/' ? null : '/';
+      if (session.value == null) return authPage ? null : '/login';
+      return authPage || path == '/' ? '/home' : null;
+    },
+    errorBuilder: (context, state) => Scaffold(body: Center(child: EmptyPanel(
+      icon: Icons.link_off_rounded,
+      title: 'This screen is unavailable',
+      action: FilledButton.tonal(
+        onPressed: () => context.go('/projects'),
+        child: const Text('Go to projects'),
+      ),
+    ))),
+    routes: [
+      GoRoute(path: '/', builder: (context, state) => const Scaffold(body: LoadingRows())),
+      GoRoute(path: '/login', builder: (context, state) => const AuthScreen()),
+      GoRoute(path: '/signup', builder: (context, state) => const AuthScreen(signUp: true)),
+      GoRoute(path: '/home', builder: (context, state) => const HomeScreen()),
+      GoRoute(
+        path: '/projects', builder: (context, state) => const ProjectsScreen(),
+        routes: [
+          GoRoute(path: 'new', builder: (context, state) => const ProjectForm()),
+          GoRoute(
+            path: ':projectId',
+            builder: (context, state) => ProjectScreen(
+              key: ValueKey(state.pathParameters['projectId']),
+              projectId: state.pathParameters['projectId']!,
+            ),
+            routes: [
+              GoRoute(path: 'edit', builder: (context, state) => ProjectForm(
+                projectId: state.pathParameters['projectId'],
+              )),
+              GoRoute(path: 'members', builder: (context, state) => MembersScreen(
+                projectId: state.pathParameters['projectId']!,
+              )),
+              GoRoute(path: 'tasks/:taskId', builder: (context, state) => TaskDetailScreen(
+                projectId: state.pathParameters['projectId']!,
+                taskId: state.pathParameters['taskId']!,
+                revealComment: state.uri.queryParameters['comment'],
+              )),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(path: '/my-tasks', builder: (context, state) => const MyTasksScreen()),
+      GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
+});
+
+class _RouterRefresh extends ChangeNotifier {
+  void update() => notifyListeners();
+}
+
+class TaskFlowApp extends ConsumerStatefulWidget {
+  const TaskFlowApp({super.key});
+
+  @override
+  ConsumerState<TaskFlowApp> createState() => _TaskFlowAppState();
+}
+
+class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingObserver {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && ref.read(sessionProvider).value != null) {
+      unawaited(ref.read(workspaceProvider.notifier).refresh());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(workspaceSyncIssueProvider, (previous, issue) {
+      if (!issue || ref.read(workspaceProvider).asData == null) return;
+      _messenger.currentState?.showSnackBar(SnackBar(
+        content: const Text('Could not refresh. Showing the last loaded workspace.'),
+        action: SnackBarAction(label: 'Retry', onPressed: () => ref.read(workspaceProvider.notifier).refresh()),
+      ));
+    });
+    return MaterialApp.router(
+      title: 'TaskFlow',
+      debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: _messenger,
+      theme: taskFlowTheme(Brightness.light),
+      darkTheme: taskFlowTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
+      routerConfig: ref.watch(_routerProvider),
+    );
+  }
+}
+
