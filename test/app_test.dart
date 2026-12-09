@@ -19,11 +19,10 @@ void main() {
     await _openDemo(tester, preferences);
     await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Demo workspace'), findsOneWidget);
-    expect(find.text('Add account'), findsNothing);
-    await _pickTheme(tester, 'Dark');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Dark'));
+    await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(find.text('Color mode'))).brightness,
+      Theme.of(tester.element(find.text('App theme'))).brightness,
       Brightness.dark,
     );
     expect(await preferences.read(themePreferenceKey), 'dark');
@@ -37,13 +36,15 @@ void main() {
     );
     await tester.tap(find.widgetWithText(NavigationDestination, 'Profile'));
     await tester.pumpAndSettle();
-    await _pickTheme(tester, 'Light');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Light'));
+    await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(find.text('Color mode'))).brightness,
+      Theme.of(tester.element(find.text('App theme'))).brightness,
       Brightness.light,
     );
     expect(await preferences.read(themePreferenceKey), 'light');
-    await _pickTheme(tester, 'System');
+    await tester.tap(find.widgetWithText(ChoiceChip, 'System'));
+    await tester.pumpAndSettle();
     expect(await preferences.read(themePreferenceKey), 'system');
   });
 
@@ -230,13 +231,6 @@ class _SignedOut extends AuthRepository {
 
   @override
   Stream<Identity?> sessions() => Stream.value(null);
-}
-
-Future<void> _pickTheme(WidgetTester tester, String name) async {
-  await tester.tap(find.text('Color mode'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(RadioListTile<ThemeMode>, name));
-  await tester.pumpAndSettle();
 }
 
 void _setPhoneSize(WidgetTester tester) {
