@@ -73,6 +73,9 @@ abstract interface class WorkspaceRepository {
   Future<Uri> fileLink(String path);
 
   Future<void> removeStoredFile(String path);
+
+  /// Sends one request to the AI assistant and returns its JSON answer.
+  Future<Json> askAssistant(Json request);
 }
 
 class WorkspaceException implements Exception {

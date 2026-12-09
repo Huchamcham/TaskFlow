@@ -8,6 +8,7 @@ import 'core/theme.dart';
 import 'core/ui.dart';
 import 'core/workspace/workspace_provider.dart';
 import 'features/auth/auth_repository.dart';
+import 'features/assistant/assistant_screen.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/calendar/calendar_screen.dart';
 import 'features/companies/companies_screen.dart';
@@ -109,6 +110,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
           )),
         ],
       ),
+      GoRoute(path: '/assistant', builder: (context, state) => AssistantScreen(
+        summarizeProjectId: state.uri.queryParameters['summarize'],
+      )),
       GoRoute(path: '/calendar', builder: (context, state) => const CalendarScreen()),
       GoRoute(path: '/search', builder: (context, state) => const SearchScreen()),
     ],

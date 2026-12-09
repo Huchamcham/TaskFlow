@@ -139,6 +139,11 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(project?.name ?? 'Project'), actions: [
         if (project != null) ...[
+          IconButton(
+            tooltip: 'Summarise with the assistant',
+            icon: const Icon(Icons.auto_awesome_rounded),
+            onPressed: () => context.push('/assistant?summarize=${project.id}'),
+          ),
           IconButton(tooltip: 'Project members', icon: const Icon(Icons.group_outlined), onPressed: () => context.push('$_route/members')),
           if (project.ownerId == userId)
             PopupMenuButton<_ProjectAction>(

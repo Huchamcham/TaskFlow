@@ -36,3 +36,8 @@ minimum_password_length = 8
 enabled = true
 enable_confirmations = true
 double_confirm_changes = true
+
+# The assistant checks the caller's sign-in itself (supabase.auth.getUser), which works with
+# both the new publishable keys and legacy JWT keys.
+[functions.assistant]
+verify_jwt = false

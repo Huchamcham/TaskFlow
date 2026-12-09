@@ -82,6 +82,26 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   @override
+  Future<Json> askAssistant(Json request) async {
+    try {
+      final response = await _client.functions
+          .invoke('assistant', body: request)
+          .timeout(const Duration(seconds: 60));
+      return (response.data as Map).cast<String, dynamic>();
+    } on FunctionException catch (error) {
+      final details = error.details;
+      final message = details is Map ? details['error'] as String? : null;
+      throw WorkspaceException(message ?? switch (error.status) {
+        404 => 'The assistant is not set up on the server yet.',
+        429 => 'You have used today\'s assistant messages. Try again tomorrow.',
+        _ => 'The assistant is unavailable right now. Try again in a minute.',
+      });
+    } on TimeoutException {
+      throw const WorkspaceException('The assistant took too long to answer. Try again.');
+    }
+  }
+
+  @override
   Future<List<ActivityEntry>> activity(String taskId) async {
     final rows = await _client.rpc('tf_task_activity', params: {'p_task_id': taskId});
     return [for (final row in (rows as List<dynamic>).cast<Json>()) ActivityEntry.fromJson(row)];

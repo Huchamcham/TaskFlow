@@ -1,0 +1,103 @@
+import { deepStrictEqual as assertEquals, ok as assert } from "node:assert";
+import { buildContext, buildMessages, parseOutput, readRequest, type Snapshot, validateProposals } from "./logic.ts";
+
+const me = "u-me", sam = "u-sam", viewer = "u-view", outsider = "u-out";
+
+const snapshot: Snapshot = {
+  profiles: [
+    { id: me, full_name: "Houssam" },
+    { id: sam, full_name: "Sam Lee" },
+    { id: viewer, full_name: "Rania" },
+    { id: outsider, full_name: "Stranger" },
+  ],
+  projects: [
+    { id: "p1", name: "Launch", is_archived: false, company_id: "c1" },
+    { id: "p2", name: "Read only", is_archived: false, company_id: null },
+    { id: "p3", name: "Old", is_archived: true, company_id: null },
+  ],
+  project_members: [
+    { project_id: "p1", user_id: me, role: "owner" },
+    { project_id: "p1", user_id: viewer, role: "viewer" },
+    { project_id: "p2", user_id: me, role: "viewer" },
+    { project_id: "p3", user_id: me, role: "owner" },
+  ],
+  company_members: [
+    { company_id: "c1", user_id: me },
+    { company_id: "c1", user_id: sam },
+  ],
+  sections: [
+    { id: "s1", project_id: "p1", name: "To Do", position: 1000 },
+    { id: "s2", project_id: "p1", name: "Done", position: 2000 },
+  ],
+  tasks: [
+    { id: "t1", project_id: "p1", section_id: "s1", title: "Write | announcement", status: "todo",
+      assignee_id: me, due_date: "2026-12-01", priority: "high", parent_task_id: null },
+    { id: "t2", project_id: "p1", section_id: null, title: "Outline", status: "todo",
+      assignee_id: null, due_date: null, priority: "low", parent_task_id: "t1" },
+    { id: "t3", project_id: "p1", section_id: "s2", title: "Old win", status: "done",
+      completed_at: "2026-11-01T10:00:00Z", priority: "low", parent_task_id: null },
+    { id: "t4", project_id: "p2", section_id: null, title: "Look only", status: "todo",
+      priority: "low", parent_task_id: null },
+  ],
+};
+
+const request = { mode: "chat" as const, messages: [{ role: "user" as const, content: "Hi" }], today: "2026-12-09" };
+
+Deno.test("context covers active work and leaves out old or archived items", () => {
+  const context = buildContext(snapshot, me, request);
+  assert(context.includes("Today is 2026-12-09"));
+  assert(context.includes("Write / announcement"), "pipes in titles are escaped");
+  assert(context.includes("Sam Lee"), "company colleagues can be assigned, so they are listed");
+  assert(!context.includes("Old win"), "work finished over a week ago is left out");
+  assert(!context.includes("| Old |"), "archived projects are left out");
+});
+
+Deno.test("only valid suggestions the person could make themselves survive", () => {
+  const proposals = validateProposals([
+    { type: "create_task", project_id: "p1", section_id: "s1", title: "  Book   venue ", assignee_id: sam,
+      due_date: "2026-12-12", priority: "high", recurrence: "weekly" },
+    { type: "create_task", project_id: "p1", title: "Give to viewer", assignee_id: viewer, priority: "urgent",
+      due_date: "next week" },
+    { type: "create_task", project_id: "p2", title: "Viewer cannot add" },
+    { type: "create_task", project_id: "p3", title: "Archived" },
+    { type: "create_task", project_id: "nope", title: "Made-up project" },
+    { type: "add_subtasks", task_id: "t1", titles: ["Outline", "Draft", "Draft", "", "Proofread"] },
+    { type: "add_subtasks", task_id: "t2", titles: ["Subtask of a subtask"] },
+    { type: "delete_everything" },
+  ], snapshot, me);
+
+  assertEquals(proposals.length, 3);
+  assertEquals(proposals[0], {
+    type: "create_task", project_id: "p1", section_id: "s1", title: "Book venue", description: "",
+    assignee_id: sam, due_date: "2026-12-12", priority: "high", recurrence: "weekly",
+  });
+  assertEquals(proposals[1], {
+    type: "create_task", project_id: "p1", section_id: null, title: "Give to viewer", description: "",
+    assignee_id: null, due_date: null, priority: "medium", recurrence: null,
+  }, "viewers, bad priorities, and bad dates are cleared");
+  assertEquals(proposals[2], { type: "add_subtasks", task_id: "t1", titles: ["Draft", "Proofread"] },
+    "existing and repeated subtasks are skipped");
+});
+
+Deno.test("the model's answer is read even with stray text around it", () => {
+  assertEquals(parseOutput('{"reply":"Hi","proposals":[]}'), { reply: "Hi", proposals: [] });
+  assertEquals(parseOutput('Sure!\n```json\n{"reply":"Done","proposals":[{"type":"x"}]}\n```'),
+    { reply: "Done", proposals: [{ type: "x" }] });
+  assertEquals(parseOutput("Just plain words."), { reply: "Just plain words.", proposals: [] });
+});
+
+Deno.test("requests are checked before anything is spent", () => {
+  assertEquals(readRequest(null), null);
+  assertEquals(readRequest({ mode: "chat", messages: [], today: "2026-12-09" }), null);
+  assertEquals(readRequest({ mode: "breakdown_task", today: "2026-12-09" }), null);
+  assertEquals(readRequest({ mode: "hack", today: "2026-12-09" }), null);
+  assert(readRequest({ mode: "summarize_project", projectId: "p1", today: "2026-12-09" }));
+});
+
+Deno.test("conversation history is capped and a default question is added", () => {
+  const long = Array.from({ length: 30 }, (_, i) => ({ role: "user" as const, content: `message ${i}` }));
+  const messages = buildMessages(snapshot, me, { ...request, messages: long });
+  assertEquals(messages.length, 11, "system prompt plus the last 10 messages");
+  const breakdown = buildMessages(snapshot, me, { mode: "breakdown_task", messages: [], taskId: "t1", today: "2026-12-09" });
+  assertEquals(breakdown.at(-1)?.content, "Suggest subtasks for this task.");
+});

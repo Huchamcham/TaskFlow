@@ -40,6 +40,11 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
   Future<void> removeStoredFile(String path) async {}
 
   @override
+  Future<Json> askAssistant(Json request) async => throw const WorkspaceException(
+    'The assistant works once TaskFlow is connected to Supabase. Demo mode has no server to run it.',
+  );
+
+  @override
   Future<List<ActivityEntry>> activity(String taskId) async {
     final rows = ((await _load())['task_activity'] as List<dynamic>? ?? []).cast<Json>();
     return [

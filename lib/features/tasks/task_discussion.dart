@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/ui.dart';
+import '../assistant/assistant_screen.dart';
 import '../../core/workspace/workspace.dart';
 import '../../core/workspace/workspace_provider.dart';
 import '../auth/auth_repository.dart';
@@ -91,29 +92,36 @@ class SubtaskList extends ConsumerWidget {
               ],
             ),
           ),
-        if (!readOnly) TextButton.icon(
-          icon: const Icon(Icons.add),
-          label: const Text('Add subtask'),
-          onPressed: () async {
-            final title = await requestText(
-              context,
-              title: 'New subtask',
-              label: 'Subtask title',
-              submitLabel: 'Add subtask',
-              limit: 160,
-            );
-            if (context.mounted && title != null) {
-              await tryAction(
+        if (!readOnly) Wrap(spacing: 4, children: [
+          TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Add subtask'),
+            onPressed: () async {
+              final title = await requestText(
                 context,
-                () => actions.addTask(
-                  projectId: task.projectId,
-                  title: title,
-                  parentId: task.id,
-                ),
+                title: 'New subtask',
+                label: 'Subtask title',
+                submitLabel: 'Add subtask',
+                limit: 160,
               );
-            }
-          },
-        ),
+              if (context.mounted && title != null) {
+                await tryAction(
+                  context,
+                  () => actions.addTask(
+                    projectId: task.projectId,
+                    title: title,
+                    parentId: task.id,
+                  ),
+                );
+              }
+            },
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.auto_awesome_rounded),
+            label: const Text('Suggest subtasks'),
+            onPressed: () => showSubtaskSuggestions(context, task),
+          ),
+        ]),
       ],
     );
   }
