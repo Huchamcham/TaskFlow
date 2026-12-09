@@ -1,10 +1,11 @@
 // TaskFlow assistant. Runs on Supabase Edge Functions and holds the AI key, so the app never does.
 //
 // Secrets (set with `supabase secrets set`):
-//   AI_API_KEY   required. A Groq key (free plan), or any OpenAI-compatible provider's key.
-//   AI_BASE_URL  optional. Defaults to Groq. For Gemini's free tier use
-//                https://generativelanguage.googleapis.com/v1beta/openai
-//   AI_MODEL     optional. Any chat model the provider serves.
+//   AI_API_KEY   required. A Google AI Studio key (Gemini free tier), or any OpenAI-compatible
+//                provider's key.
+//   AI_BASE_URL  optional. Defaults to Gemini's OpenAI-compatible endpoint. For Groq's free plan
+//                use https://api.groq.com/openai/v1
+//   AI_MODEL     optional. Defaults to gemini-3.6-flash; for Groq try openai/gpt-oss-120b.
 //
 // Everything the model sees is read with the person's own sign-in, so Row Level Security
 // limits it to what they can already see. Suggestions are checked again before they are returned,
@@ -13,8 +14,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { buildMessages, parseOutput, readRequest, type Snapshot, validateProposals } from "./logic.ts";
 
-const BASE_URL = (Deno.env.get("AI_BASE_URL") ?? "https://api.groq.com/openai/v1").replace(/\/$/, "");
-const MODEL = Deno.env.get("AI_MODEL") ?? "openai/gpt-oss-120b";
+const BASE_URL = (Deno.env.get("AI_BASE_URL") ?? "https://generativelanguage.googleapis.com/v1beta/openai")
+  .replace(/\/$/, "");
+const MODEL = Deno.env.get("AI_MODEL") ?? "gemini-3.6-flash";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

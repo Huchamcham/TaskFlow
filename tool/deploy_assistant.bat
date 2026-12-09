@@ -2,10 +2,10 @@
 rem Stores the AI key on your Supabase server, adds the daily message allowance, and deploys the assistant.
 cd /d "%~dp0\.."
 echo.
-echo This sends your Groq API key straight to your Supabase project as a secret.
+echo This sends your Gemini API key straight to your Supabase project as a secret.
 echo It is not saved in this folder or in the app.
 echo.
-set /p TOKEN=Paste your Groq API key (starts with gsk_) and press Enter: 
+set /p TOKEN=Paste your Gemini API key from Google AI Studio and press Enter: 
 if "%TOKEN%"=="" goto failed
 call npx -y supabase@latest secrets set AI_API_KEY=%TOKEN%
 set TOKEN=
