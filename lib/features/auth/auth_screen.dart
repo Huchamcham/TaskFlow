@@ -8,9 +8,12 @@ import '../../core/workspace/workspace.dart';
 import 'auth_repository.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
-  const AuthScreen({super.key, this.signUp = false});
+  const AuthScreen({super.key, this.signUp = false, this.adding = false});
 
   final bool signUp;
+
+  /// True when a signed-in person is adding another account.
+  final bool adding;
 
   @override
   ConsumerState<AuthScreen> createState() => _AuthScreenState();
@@ -24,7 +27,41 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   var _busy = false;
   var _hidden = true;
   var _applyingTheme = false;
+  var _left = false;
   String? _error;
+  String? _startId;
+
+  @override
+  void initState() {
+    super.initState();
+    _startId = ref.read(sessionProvider).value?.id;
+  }
+
+  /// Leaves the add-account page once the new account is active.
+  void _leave() {
+    if (_left || !mounted) return;
+    _left = true;
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/profile');
+    }
+  }
+
+  Future<void> _google() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authRepositoryProvider).signInWithGoogle();
+    } catch (error) {
+      if (mounted) setState(() => _error = friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -51,10 +88,13 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             content: Text('Confirm your email at ${_email.text.trim()}, then come back to sign in.'),
             actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Got it'))],
           ));
-          if (mounted) context.go('/login');
+          if (mounted) context.go(widget.adding ? '/login?add=1' : '/login');
+        } else if (widget.adding) {
+          _leave();
         }
       } else {
         await repository.signIn(_email.text, _password.text);
+        if (widget.adding) _leave();
       }
     } catch (error) {
       if (mounted) setState(() => _error = friendlyError(error));
@@ -72,8 +112,16 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final google = !ref.watch(authRepositoryProvider).isDemo;
+    if (widget.adding) {
+      // Google sign-in finishes in the browser, so watch for the new account here.
+      ref.listen(sessionProvider, (_, next) {
+        final id = next.value?.id;
+        if (id != null && id != _startId) _leave();
+      });
+    }
     return Scaffold(
-      appBar: AppBar(actions: [
+      appBar: AppBar(title: widget.adding ? const Text('Add account') : null, actions: [
         PopupMenuButton<ThemeMode>(
           tooltip: 'Appearance',
           enabled: !_applyingTheme,
@@ -99,10 +147,36 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               children: [
                 const Align(alignment: Alignment.centerLeft, child: Wordmark(large: true)),
                 const SizedBox(height: 34),
-                Text(widget.signUp ? 'Create your account' : 'Welcome back', style: theme.textTheme.headlineMedium),
+                Text(
+                  widget.signUp ? 'Create your account' : widget.adding ? 'Add another account' : 'Welcome back',
+                  style: theme.textTheme.headlineMedium,
+                ),
                 const SizedBox(height: 7),
-                Text(widget.signUp ? 'Join your team and manage your projects.' : 'Sign in to your workspace.', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                Text(
+                  widget.adding
+                      ? 'You can switch between accounts from Profile.'
+                      : widget.signUp ? 'Join your team and manage your projects.' : 'Sign in to your workspace.',
+                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                ),
                 const SizedBox(height: 22),
+                if (google) ...[
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _google,
+                    icon: const Text('G', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    label: const Text('Continue with Google'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text('or use email', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                    const Expanded(child: Divider()),
+                  ]),
+                  const SizedBox(height: 16),
+                ],
                 if (widget.signUp) ...[
                   TextFormField(
                     controller: _name,
@@ -158,7 +232,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 )),
                 const SizedBox(height: 6),
                 TextButton(
-                  onPressed: _busy ? null : () => context.go(widget.signUp ? '/login' : '/signup'),
+                  onPressed: _busy ? null : () {
+                    final next = widget.signUp ? '/login' : '/signup';
+                    if (widget.adding) {
+                      context.pushReplacement('$next?add=1');
+                    } else {
+                      context.go(next);
+                    }
+                  },
                   child: Text(widget.signUp ? 'Already have an account? Sign in' : 'Create a TaskFlow account'),
                 ),
               ],

@@ -39,6 +39,15 @@ On the Android emulator, use `http://10.0.2.2:54321` for local Supabase and use 
 
 The local seed includes `alex@taskflow.example` (owner), `sam@taskflow.example` (member), and `jules@taskflow.example` (outside the seeded project). Their local-only password is `TaskFlowDemo123!`.
 
+### Google sign-in and multiple accounts
+
+1. In Google Cloud Console, set up the OAuth consent screen (External) and add your Google address as a test user.
+2. Create an OAuth client ID of type **Web application**. Add `https://YOUR_PROJECT.supabase.co/auth/v1/callback` as an authorized redirect URI.
+3. In Supabase, open **Authentication → Sign In / Providers → Google**, turn it on, and paste the client ID and client secret there. Keep the client secret out of the app and the repository.
+4. Make sure `com.hucham.taskflow://auth-callback` is in **Authentication → URL Configuration → Redirect URLs**.
+
+New Google accounts start with their Google name and photo. Profile lists every account signed in on the device. Tap one to switch, use **Add account** to sign in to another, and **Sign out** to end the active session and move to the next saved account. Each saved account keeps its refresh token in the same device storage that Supabase uses for the active session.
+
 ### Invitation behavior
 
 Inviting a verified account adds the person to the project. A new address is saved under **Pending invitations**. Use **Copy invitation text** to share it with a teammate. The membership is granted when that teammate confirms the matching address. Supabase sends the signup confirmation email through its Auth configuration.

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'core/theme.dart';
 import 'core/ui.dart';
 import 'core/workspace/workspace_provider.dart';
+import 'features/auth/accounts.dart';
 import 'features/auth/auth_repository.dart';
 import 'features/assistant/assistant_screen.dart';
 import 'features/auth/auth_screen.dart';
@@ -36,9 +37,11 @@ final _routerProvider = Provider<GoRouter>((ref) {
       final session = ref.read(sessionProvider);
       final path = state.uri.path;
       final authPage = path == '/login' || path == '/signup';
+      // Signed-in people can open the sign-in pages to add another account.
+      final adding = authPage && state.uri.queryParameters['add'] == '1';
       if (session.isLoading && !session.hasValue) return path == '/' ? null : '/';
       if (session.value == null) return authPage ? null : '/login';
-      return authPage || path == '/' ? '/home' : null;
+      return (authPage && !adding) || path == '/' ? '/home' : null;
     },
     errorBuilder: (context, state) => Scaffold(body: Center(child: EmptyPanel(
       icon: Icons.link_off_rounded,
@@ -50,8 +53,12 @@ final _routerProvider = Provider<GoRouter>((ref) {
     ))),
     routes: [
       GoRoute(path: '/', builder: (context, state) => const Scaffold(body: LoadingRows())),
-      GoRoute(path: '/login', builder: (context, state) => const AuthScreen()),
-      GoRoute(path: '/signup', builder: (context, state) => const AuthScreen(signUp: true)),
+      GoRoute(path: '/login', builder: (context, state) => AuthScreen(
+        adding: state.uri.queryParameters['add'] == '1',
+      )),
+      GoRoute(path: '/signup', builder: (context, state) => AuthScreen(
+        signUp: true, adding: state.uri.queryParameters['add'] == '1',
+      )),
       // The four tabs share one tab bar that stays in place, and each tab keeps its own state.
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => _TabShell(shell: shell),
@@ -175,6 +182,8 @@ class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
+    // Keeps saved accounts up to date with every token refresh, on any screen.
+    ref.listen(accountsProvider, (_, _) {});
     ref.listen(workspaceSyncIssueProvider, (previous, issue) {
       if (!issue || ref.read(workspaceProvider).asData == null) return;
       _messenger.currentState?.showSnackBar(SnackBar(

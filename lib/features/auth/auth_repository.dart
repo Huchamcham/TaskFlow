@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/workspace/workspace_repository.dart';
+import 'accounts.dart';
 
 const demoUserId = 'demo-user';
 const authCallback = 'com.hucham.taskflow://auth-callback';
@@ -55,6 +56,64 @@ class AuthRepository {
     return controller.stream.distinct(
       (previous, next) => previous?.id == next?.id && previous?.email == next?.email,
     );
+  }
+
+  /// The signed-in account with its newest refresh token, or null.
+  SavedAccount? currentAccount() => _savedAccount(_client?.auth.currentSession);
+
+  /// Emits the active account after every sign-in, refresh, and profile change.
+  Stream<SavedAccount?> accountUpdates() {
+    final auth = _client?.auth;
+    if (auth == null) return const Stream.empty();
+    return Stream.multi((controller) {
+      controller.add(_savedAccount(auth.currentSession));
+      final subscription = auth.onAuthStateChange.listen(
+        (event) => controller.add(_savedAccount(event.session)),
+        onError: (Object _, StackTrace _) {},
+      );
+      controller.onCancel = subscription.cancel;
+    });
+  }
+
+  SavedAccount? _savedAccount(Session? session) {
+    final token = session?.refreshToken;
+    if (session == null || token == null || token.isEmpty) return null;
+    final user = session.user;
+    final meta = user.userMetadata ?? const {};
+    final name = meta['full_name'] ?? meta['name'];
+    final photo = meta['avatar_url'] ?? meta['picture'];
+    return SavedAccount(
+      id: user.id,
+      email: user.email ?? '',
+      name: name is String ? name : '',
+      avatarUrl: photo is String && photo.startsWith('https://') ? photo : null,
+      refreshToken: token,
+    );
+  }
+
+  /// Opens Google in the browser. The app picks up the session from the
+  /// com.hucham.taskflow://auth-callback link when Google sends the person back.
+  Future<void> signInWithGoogle() async {
+    try {
+      final opened = await _client!.auth.signInWithOAuth(
+        OAuthProvider.google,
+        redirectTo: authCallback,
+        // Always show Google's account chooser, so another account can be added.
+        queryParams: const {'prompt': 'select_account'},
+      );
+      if (!opened) throw const WorkspaceException('Could not open Google sign-in.');
+    } on AuthException catch (error) {
+      throw WorkspaceException(_authMessage(error));
+    }
+  }
+
+  /// Makes a saved account active again without asking for its password.
+  Future<void> restore(String refreshToken) async {
+    try {
+      await _client!.auth.setSession(refreshToken);
+    } on AuthException {
+      throw const WorkspaceException('This account needs to sign in again.');
+    }
   }
 
   Future<void> signIn(String email, String password) async {
