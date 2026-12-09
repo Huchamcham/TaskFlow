@@ -16,6 +16,7 @@ import 'features/companies/companies_screen.dart';
 import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/members/members_screen.dart';
+import 'features/profile/choose_name_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/projects/project_form.dart';
@@ -29,6 +30,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
   // Detail screens open on the root navigator, full screen above the tab bar.
   final root = GlobalKey<NavigatorState>(debugLabel: 'root');
   ref.listen(sessionProvider, (_, _) => refresh.update());
+  ref.listen(needsNameProvider, (_, _) => refresh.update());
   final router = GoRouter(
     navigatorKey: root,
     initialLocation: '/',
@@ -41,7 +43,15 @@ final _routerProvider = Provider<GoRouter>((ref) {
       final adding = authPage && state.uri.queryParameters['add'] == '1';
       if (session.isLoading && !session.hasValue) return path == '/' ? null : '/';
       if (session.value == null) return authPage ? null : '/login';
-      return (authPage && !adding) || path == '/' ? '/home' : null;
+      if (adding) {
+        // Back to Profile as soon as the new account is signed in.
+        final from = ref.read(addingFromProvider);
+        return from != null && from != session.value!.id ? '/profile' : null;
+      }
+      // New Google accounts choose their name before anything else.
+      final needsName = ref.read(needsNameProvider);
+      if (needsName) return path == '/welcome' ? null : '/welcome';
+      return authPage || path == '/' || path == '/welcome' ? '/home' : null;
     },
     errorBuilder: (context, state) => Scaffold(body: Center(child: EmptyPanel(
       icon: Icons.link_off_rounded,
@@ -56,6 +66,7 @@ final _routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login', builder: (context, state) => AuthScreen(
         adding: state.uri.queryParameters['add'] == '1',
       )),
+      GoRoute(path: '/welcome', builder: (context, state) => const ChooseNameScreen()),
       GoRoute(path: '/signup', builder: (context, state) => AuthScreen(
         signUp: true, adding: state.uri.queryParameters['add'] == '1',
       )),

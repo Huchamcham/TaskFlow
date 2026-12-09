@@ -40,6 +40,14 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
   Future<void> removeStoredFile(String path) async {}
 
   @override
+  Future<String> storeAvatar(Uint8List bytes, String mimeType) async => throw const WorkspaceException(
+    'Profile photos work once TaskFlow is connected to Supabase.',
+  );
+
+  @override
+  Future<void> removeAvatar(String url) async {}
+
+  @override
   Future<Json> askAssistant(Json request) async => throw const WorkspaceException(
     'The assistant works once TaskFlow is connected to Supabase. Demo mode has no server to run it.',
   );

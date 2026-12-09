@@ -74,6 +74,12 @@ abstract interface class WorkspaceRepository {
 
   Future<void> removeStoredFile(String path);
 
+  /// Uploads a profile photo for the signed-in person and returns its public link.
+  Future<String> storeAvatar(Uint8List bytes, String mimeType);
+
+  /// Deletes a photo uploaded with [storeAvatar]. Other links are left alone.
+  Future<void> removeAvatar(String url);
+
   /// Sends one request to the AI assistant and returns its JSON answer.
   Future<Json> askAssistant(Json request);
 }

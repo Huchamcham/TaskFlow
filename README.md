@@ -46,7 +46,7 @@ The local seed includes `alex@taskflow.example` (owner), `sam@taskflow.example` 
 3. In Supabase, open **Authentication → Sign In / Providers → Google**, turn it on, and paste the client ID and client secret there. Keep the client secret out of the app and the repository.
 4. Make sure `com.hucham.taskflow://auth-callback` is in **Authentication → URL Configuration → Redirect URLs**.
 
-New Google accounts start with their Google name and photo. Profile lists every account signed in on the device. Tap one to switch, use **Add account** to sign in to another, and **Sign out** to end the active session and move to the next saved account. Each saved account keeps its refresh token in the same device storage that Supabase uses for the active session.
+New Google accounts pick their own name the first time they sign in and start with their Google photo. Anyone can upload a profile photo from **Edit profile**; photos go to the public `avatars` storage bucket, where only the owner can add or remove theirs. Profile lists every account signed in on the device. Tap one to switch, use **Add account** to sign in to another, and **Sign out** to end the active session and move to the next saved account. Each saved account keeps its refresh token in the same device storage that Supabase uses for the active session.
 
 ### Invitation behavior
 

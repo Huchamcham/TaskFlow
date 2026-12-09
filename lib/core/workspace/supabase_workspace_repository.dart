@@ -48,6 +48,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   static const _bucket = 'task-files';
+  static const _avatars = 'avatars';
 
   @override
   Future<String> storeFile(String path, Uint8List bytes, String mimeType) async {
@@ -60,6 +61,36 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
       throw WorkspaceException(error.statusCode == '413'
           ? 'Files can be up to 25 MB.'
           : 'Could not upload the file. Check your connection and try again.');
+    }
+  }
+
+  @override
+  Future<String> storeAvatar(Uint8List bytes, String mimeType) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw const WorkspaceException('Sign in again to change your photo.');
+    final extension = switch (mimeType) {
+      'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif', _ => 'jpg',
+    };
+    final path = '${user.id}/${DateTime.now().millisecondsSinceEpoch}.$extension';
+    try {
+      await _client.storage.from(_avatars).uploadBinary(
+        path, bytes, fileOptions: FileOptions(contentType: mimeType),
+      );
+      return _client.storage.from(_avatars).getPublicUrl(path);
+    } on StorageException {
+      throw const WorkspaceException('Could not upload the photo. Use a JPG, PNG, WebP, or GIF up to 5 MB.');
+    }
+  }
+
+  @override
+  Future<void> removeAvatar(String url) async {
+    const marker = '/storage/v1/object/public/$_avatars/';
+    final start = url.indexOf(marker);
+    if (start < 0) return;
+    try {
+      await _client.storage.from(_avatars).remove([Uri.decodeComponent(url.substring(start + marker.length))]);
+    } on StorageException {
+      // An old photo left behind does no harm.
     }
   }
 

@@ -231,6 +231,11 @@ class WorkspaceController extends AsyncNotifier<Workspace> {
     Operation.updateProfile, {'p_name': name, 'p_avatar_url': avatarUrl},
   );
 
+  Future<String> uploadAvatar(Uint8List bytes, String mimeType) =>
+      ref.read(workspaceRepositoryProvider).storeAvatar(bytes, mimeType);
+
+  Future<void> removeAvatar(String url) => ref.read(workspaceRepositoryProvider).removeAvatar(url);
+
   // Companies ---------------------------------------------------------------
 
   Future<String> createCompany(String name) async =>

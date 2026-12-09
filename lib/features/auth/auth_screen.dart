@@ -27,26 +27,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   var _busy = false;
   var _hidden = true;
   var _applyingTheme = false;
-  var _left = false;
   String? _error;
-  String? _startId;
-
-  @override
-  void initState() {
-    super.initState();
-    _startId = ref.read(sessionProvider).value?.id;
-  }
-
-  /// Leaves the add-account page once the new account is active.
-  void _leave() {
-    if (_left || !mounted) return;
-    _left = true;
-    if (context.canPop()) {
-      context.pop();
-    } else {
-      context.go('/profile');
-    }
-  }
 
   Future<void> _google() async {
     FocusScope.of(context).unfocus();
@@ -74,6 +55,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
+    final current = ref.read(sessionProvider).value?.email.toLowerCase();
+    if (widget.adding && current != null && _email.text.trim().toLowerCase() == current) {
+      setState(() => _error = "You're already using this account.");
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -89,12 +75,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
             actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Got it'))],
           ));
           if (mounted) context.go(widget.adding ? '/login?add=1' : '/login');
-        } else if (widget.adding) {
-          _leave();
         }
       } else {
         await repository.signIn(_email.text, _password.text);
-        if (widget.adding) _leave();
       }
     } catch (error) {
       if (mounted) setState(() => _error = friendlyError(error));
@@ -114,10 +97,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final theme = Theme.of(context);
     final google = !ref.watch(authRepositoryProvider).isDemo;
     if (widget.adding) {
-      // Google sign-in finishes in the browser, so watch for the new account here.
-      ref.listen(sessionProvider, (_, next) {
-        final id = next.value?.id;
-        if (id != null && id != _startId) _leave();
+      // When the new account becomes active (email or Google), go back to Profile.
+      ref.listen(sessionProvider, (previous, next) {
+        final before = previous?.value?.id, now = next.value?.id;
+        if (now != null && before != null && now != before && context.mounted) context.go('/profile');
       });
     }
     return Scaffold(

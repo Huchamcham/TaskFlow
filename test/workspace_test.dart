@@ -94,6 +94,12 @@ class _RejectingMove implements WorkspaceRepository {
   Future<Workspace> fetch() => _inner.fetch();
 
   @override
+  Future<String> storeAvatar(Uint8List bytes, String mimeType) => _inner.storeAvatar(bytes, mimeType);
+
+  @override
+  Future<void> removeAvatar(String url) => _inner.removeAvatar(url);
+
+  @override
   Future<List<ActivityEntry>> activity(String taskId) => _inner.activity(taskId);
 
   @override

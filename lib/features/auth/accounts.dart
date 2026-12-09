@@ -55,6 +55,17 @@ class SavedAccount {
   }
 }
 
+/// The account that was active when "Add account" was tapped. Once a different
+/// account signs in, the router leaves the sign-in page and returns to Profile.
+final addingFromProvider = NotifierProvider<AddingFrom, String?>(AddingFrom.new);
+
+class AddingFrom extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void start(String? accountId) => state = accountId;
+}
+
 final accountsProvider = AsyncNotifierProvider<AccountsController, List<SavedAccount>>(AccountsController.new);
 
 class AccountsController extends AsyncNotifier<List<SavedAccount>> {

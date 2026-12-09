@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -231,7 +235,10 @@ class _AccountsCard extends ConsumerWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           leading: const SizedBox(width: 40, child: Icon(Icons.add_rounded)),
           title: const Text('Add account'),
-          onTap: () => context.push('/login?add=1'),
+          onTap: () {
+            ref.read(addingFromProvider.notifier).start(activeId);
+            context.push('/login?add=1');
+          },
         ),
       ]),
     );
@@ -266,26 +273,71 @@ class _EditProfileDialog extends ConsumerStatefulWidget {
   ConsumerState<_EditProfileDialog> createState() => _EditProfileDialogState();
 }
 
+const _maxPhotoBytes = 5 * 1024 * 1024;
+const _photoTypes = {'jpg', 'jpeg', 'png', 'webp', 'gif'};
+
 class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.person.name);
-  late final _avatar = TextEditingController(text: widget.person.avatarUrl ?? '');
+  late String? _photoUrl = widget.person.avatarUrl;
+  Uint8List? _newPhoto;
+  String? _newPhotoType;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
     _name.dispose();
-    _avatar.dispose();
     super.dispose();
   }
+
+  Future<void> _choosePhoto() async {
+    final file = await FilePicker.pickFile();
+    if (file == null || !mounted) return;
+    final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : '';
+    if (!_photoTypes.contains(extension)) {
+      setState(() => _error = 'Choose a JPG, PNG, WebP, or GIF image.');
+      return;
+    }
+    final length = file.lengthSync() ?? await file.length();
+    if (length != null && length > _maxPhotoBytes) {
+      setState(() => _error = 'Photos can be up to 5 MB.');
+      return;
+    }
+    try {
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _maxPhotoBytes) {
+        setState(() => _error = 'Photos can be up to 5 MB.');
+        return;
+      }
+      setState(() {
+        _newPhoto = bytes;
+        _newPhotoType = mimeTypeFor(file.name);
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not read that image. Try another one.');
+    }
+  }
+
+  void _removePhoto() => setState(() {
+    _newPhoto = null;
+    _photoUrl = null;
+    _error = null;
+  });
 
   Future<void> _save() async {
     if (_busy || !_form.currentState!.validate()) return;
     setState(() { _busy = true; _error = null; });
+    final actions = ref.read(workspaceProvider.notifier);
+    final previous = widget.person.avatarUrl;
     try {
-      final avatar = _avatar.text.trim();
-      await ref.read(workspaceProvider.notifier).updateProfile(_name.text.trim(), avatar.isEmpty ? null : avatar);
+      var photo = _photoUrl;
+      if (_newPhoto != null) photo = await actions.uploadAvatar(_newPhoto!, _newPhotoType!);
+      await actions.updateProfile(_name.text.trim(), photo);
+      // Clean up a photo this app uploaded before, once it is no longer used.
+      if (previous != null && previous != photo) unawaited(actions.removeAvatar(previous));
       if (mounted) Navigator.pop(context);
     } catch (error) {
       if (mounted) setState(() { _error = friendlyError(error); _busy = false; });
@@ -293,43 +345,55 @@ class _EditProfileDialogState extends ConsumerState<_EditProfileDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: const Text('Edit profile'),
-    content: Form(
-      key: _form,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextFormField(
-          controller: _name,
-          enabled: !_busy,
-          maxLength: 80,
-          textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(labelText: 'Full name'),
-          validator: (value) => value?.trim().isNotEmpty == true ? null : 'Enter your name.',
-        ),
-        const SizedBox(height: 10),
-        TextFormField(
-          controller: _avatar,
-          enabled: !_busy,
-          maxLength: 2048,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(labelText: 'Avatar URL (optional)', counterText: ''),
-          validator: (value) {
-            final raw = value?.trim() ?? '';
-            final uri = Uri.tryParse(raw);
-            return raw.isEmpty || (uri?.scheme == 'https' && uri?.host.isNotEmpty == true)
-                ? null : 'Use an HTTPS image URL.';
-          },
-        ),
-        if (_error != null) ...[
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ImageProvider? image = _newPhoto != null
+        ? MemoryImage(_newPhoto!)
+        : _photoUrl == null ? null : NetworkImage(_photoUrl!);
+    final hasPhoto = image != null;
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Edit profile'),
+      content: Form(
+        key: _form,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          CircleAvatar(
+            radius: 44,
+            backgroundColor: colors.primaryContainer,
+            foregroundColor: colors.onPrimaryContainer,
+            foregroundImage: image,
+            onForegroundImageError: image == null ? null : (_, _) {},
+            child: Text(widget.person.initials, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+          ),
           const SizedBox(height: 10),
-          Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ],
-      ]),
-    ),
-    actions: [
-      TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
-      FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
-    ],
-  );
+          Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+            TextButton.icon(
+              onPressed: _busy ? null : _choosePhoto,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: Text(hasPhoto ? 'Change photo' : 'Add photo'),
+            ),
+            if (hasPhoto)
+              TextButton(onPressed: _busy ? null : _removePhoto, child: const Text('Remove')),
+          ]),
+          const SizedBox(height: 8),
+          TextFormField(
+            controller: _name,
+            enabled: !_busy,
+            maxLength: 80,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Full name'),
+            validator: (value) => value?.trim().isNotEmpty == true ? null : 'Enter your name.',
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(_error!, style: TextStyle(color: colors.error)),
+          ],
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Save')),
+      ],
+    );
+  }
 }

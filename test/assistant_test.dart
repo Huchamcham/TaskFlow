@@ -32,6 +32,12 @@ class _ScriptedAssistant implements WorkspaceRepository {
 
   @override
   Future<Workspace> fetch() => _inner.fetch();
+
+  @override
+  Future<String> storeAvatar(Uint8List bytes, String mimeType) => _inner.storeAvatar(bytes, mimeType);
+
+  @override
+  Future<void> removeAvatar(String url) => _inner.removeAvatar(url);
   @override
   Future<String?> mutate(Operation operation, Json parameters) => _inner.mutate(operation, parameters);
   @override
