@@ -48,6 +48,10 @@ The local seed includes `alex@taskflow.example` (owner), `sam@taskflow.example` 
 
 New Google accounts pick their own name the first time they sign in and start with their Google photo. Anyone can upload a profile photo from **Edit profile**; photos go to the public `avatars` storage bucket, where only the owner can add or remove theirs. Profile lists every account signed in on the device. Tap one to switch, use **Add account** to sign in to another, and **Sign out** to end the active session and move to the next saved account. Each saved account keeps its refresh token in the same device storage that Supabase uses for the active session.
 
+### Due-date reminders
+
+The phone schedules reminders at 9 AM for unfinished tasks assigned to you that have a due date: the day before, on the day, or both (the default). Change it in **Profile → Notifications**. Tasks in review or done get no reminder, and tapping a reminder opens its task. Reminders follow the active account and update whenever the workspace syncs. They use inexact alarms, so they need no exact-alarm permission and may arrive a few minutes late. The app compiles against Android SDK 37, as `flutter_local_notifications` requires.
+
 ### Invitation behavior
 
 Inviting a verified account adds the person to the project. A new address is saved under **Pending invitations**. Use **Copy invitation text** to share it with a teammate. The membership is granted when that teammate confirms the matching address. Supabase sends the signup confirmation email through its Auth configuration.

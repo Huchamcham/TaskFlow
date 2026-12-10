@@ -12,6 +12,7 @@ import '../../core/workspace/workspace.dart';
 import '../../core/workspace/workspace_provider.dart';
 import '../auth/accounts.dart';
 import '../auth/auth_repository.dart';
+import '../reminders/reminders.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -152,6 +153,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ]),
             ],
           )),
+          const SizedBox(height: 25),
+          Text('Notifications', style: theme.textTheme.titleLarge),
+          const SizedBox(height: 10),
+          const _RemindersCard(),
           const SizedBox(height: 24),
           if (demo)
             SurfaceCard(child: ListTile(
@@ -169,6 +174,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ],
       ),
     );
+  }
+}
+
+class _RemindersCard extends ConsumerWidget {
+  const _RemindersCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final timing = ref.watch(reminderTimingProvider).value ?? ReminderTiming.both;
+    return SurfaceCard(child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Due date reminders', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 3),
+        Text(
+          'For your tasks with a due date, at 9 AM. Tasks in review or done are skipped.',
+          style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 14),
+        Wrap(spacing: 7, runSpacing: 6, children: [
+          for (final option in ReminderTiming.values)
+            ChoiceChip(
+              label: Text(option.label),
+              showCheckmark: false,
+              selected: timing == option,
+              onSelected: (_) => tryAction(context, () => ref.read(reminderTimingProvider.notifier).select(option)),
+            ),
+        ]),
+      ],
+    ));
   }
 }
 

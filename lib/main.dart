@@ -8,6 +8,8 @@ import 'app.dart';
 import 'core/device_preferences.dart';
 import 'core/theme.dart';
 import 'features/auth/auth_repository.dart';
+import 'features/reminders/local_reminders.dart';
+import 'features/reminders/reminders.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,6 +40,7 @@ Future<void> main() async {
         preferencesProvider.overrideWithValue(preferences),
         initialThemeProvider.overrideWithValue(theme),
         supabaseProvider.overrideWithValue(client),
+        reminderPlatformProvider.overrideWithValue(LocalReminders()),
       ],
       child: const TaskFlowApp(),
     ));

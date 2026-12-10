@@ -17,6 +17,7 @@ import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/members/members_screen.dart';
 import 'features/profile/choose_name_screen.dart';
+import 'features/reminders/reminders.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/search/search_screen.dart';
 import 'features/projects/project_form.dart';
@@ -171,17 +172,37 @@ class TaskFlowApp extends ConsumerStatefulWidget {
 
 class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<String>? _reminderTaps;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final reminders = ref.read(reminderPlatformProvider);
+    _reminderTaps = reminders.taps.listen(_openReminder);
+    unawaited(reminders.launchPayload().then((payload) {
+      if (payload != null) _openReminder(payload);
+    }, onError: (Object _) {}));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_reminderTaps?.cancel());
     super.dispose();
+  }
+
+  /// Opens the task a tapped reminder is about, once someone is signed in.
+  Future<void> _openReminder(String payload) async {
+    final location = reminderLocation(payload);
+    if (location == null) return;
+    try {
+      if (await ref.read(sessionProvider.future) == null || !mounted) return;
+      await Future<void>.delayed(Duration.zero);
+      if (mounted) ref.read(_routerProvider).go(location);
+    } catch (_) {
+      // The task opens from the app instead.
+    }
   }
 
   @override
@@ -195,6 +216,8 @@ class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingOb
   Widget build(BuildContext context) {
     // Keeps saved accounts up to date with every token refresh, on any screen.
     ref.listen(accountsProvider, (_, _) {});
+    // Keeps due-date reminders in step with the active account's tasks.
+    ref.listen(reminderSyncProvider, (_, _) {});
     ref.listen(workspaceSyncIssueProvider, (previous, issue) {
       if (!issue || ref.read(workspaceProvider).asData == null) return;
       _messenger.currentState?.showSnackBar(SnackBar(
