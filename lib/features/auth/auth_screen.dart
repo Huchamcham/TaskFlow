@@ -142,24 +142,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 22),
-                if (google) ...[
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : _google,
-                    icon: const Text('G', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                    label: const Text('Continue with Google'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(children: [
-                    const Expanded(child: Divider()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('or use email', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-                    ),
-                    const Expanded(child: Divider()),
-                  ]),
-                  const SizedBox(height: 16),
-                ],
                 if (widget.signUp) ...[
                   TextFormField(
                     controller: _name,
@@ -213,6 +195,24 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 FilledButton(onPressed: _busy ? null : _submit, child: Text(
                   _busy ? 'Please wait…' : widget.signUp ? 'Create account' : 'Sign in',
                 )),
+                if (google) ...[
+                  const SizedBox(height: 16),
+                  Row(children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text('or', style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+                    ),
+                    const Expanded(child: Divider()),
+                  ]),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _google,
+                    icon: const Text('G', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    label: const Text('Continue with Google'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  ),
+                ],
                 const SizedBox(height: 6),
                 TextButton(
                   onPressed: _busy ? null : () {
