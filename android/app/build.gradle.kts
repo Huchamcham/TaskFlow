@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Firebase push notifications. Each developer adds their own google-services.json
+// (kept out of git); without it the app builds and runs without push.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.hucham.taskflow"
     // flutter_local_notifications needs Android 37 APIs to compile (targetSdk is unchanged).

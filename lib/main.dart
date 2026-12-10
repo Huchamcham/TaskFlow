@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +9,8 @@ import 'app.dart';
 import 'core/device_preferences.dart';
 import 'core/theme.dart';
 import 'features/auth/auth_repository.dart';
+import 'features/push/firebase_push.dart';
+import 'features/push/push.dart';
 import 'features/reminders/local_reminders.dart';
 import 'features/reminders/reminders.dart';
 
@@ -34,6 +37,15 @@ Future<void> main() async {
       final supabase = await Supabase.initialize(url: url, publishableKey: key);
       client = supabase.client;
     }
+    // Push needs the server, so demo mode skips it. Without android/app/google-services.json
+    // Firebase cannot start, and the app runs without push.
+    PushPlatform push = const NoPush();
+    if (client != null) {
+      try {
+        await Firebase.initializeApp();
+        push = FirebasePush();
+      } catch (_) {}
+    }
     runApp(ProviderScope(
       retry: (_, _) => null,
       overrides: [
@@ -41,6 +53,7 @@ Future<void> main() async {
         initialThemeProvider.overrideWithValue(theme),
         supabaseProvider.overrideWithValue(client),
         reminderPlatformProvider.overrideWithValue(LocalReminders()),
+        pushPlatformProvider.overrideWithValue(push),
       ],
       child: const TaskFlowApp(),
     ));

@@ -41,3 +41,7 @@ double_confirm_changes = true
 # both the new publishable keys and legacy JWT keys.
 [functions.assistant]
 verify_jwt = false
+
+[functions.push]
+# The function checks the caller with auth.getUser() itself.
+verify_jwt = false

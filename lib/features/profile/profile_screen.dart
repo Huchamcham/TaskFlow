@@ -12,6 +12,7 @@ import '../../core/workspace/workspace.dart';
 import '../../core/workspace/workspace_provider.dart';
 import '../auth/accounts.dart';
 import '../auth/auth_repository.dart';
+import '../push/push.dart';
 import '../reminders/reminders.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
@@ -203,6 +204,17 @@ class _RemindersCard extends ConsumerWidget {
               onSelected: (_) => tryAction(context, () => ref.read(reminderTimingProvider.notifier).select(option)),
             ),
         ]),
+        if (ref.watch(pushBackendProvider) != null) ...[
+          const SizedBox(height: 10),
+          const Divider(),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Activity notifications'),
+            subtitle: const Text('When someone assigns you a task, comments, mentions you, or reviews your work.'),
+            value: ref.watch(pushEnabledProvider).value ?? true,
+            onChanged: (on) => tryAction(context, () => ref.read(pushEnabledProvider.notifier).select(on)),
+          ),
+        ],
       ],
     ));
   }

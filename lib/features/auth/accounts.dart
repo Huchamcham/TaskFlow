@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/device_preferences.dart';
 import '../../core/workspace/workspace_repository.dart';
+import '../push/push.dart';
 import 'auth_repository.dart';
 
 const accountsPreferenceKey = 'taskflow.accounts.v1';
@@ -160,6 +161,8 @@ class AccountsController extends AsyncNotifier<List<SavedAccount>> {
   /// Signs out the active account, then opens the next saved one if there is one.
   Future<void> signOutCurrent() async {
     final active = _auth.currentAccount();
+    // Stop this account's notifications on this phone while it can still ask the server.
+    await ref.read(pushControllerProvider).beforeSignOut();
     await _auth.signOut();
     if (active != null) await _forget(active.id);
     for (final next in await _current()) {

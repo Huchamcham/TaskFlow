@@ -23,6 +23,7 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   Future<String?> mutate(Operation operation, Json parameters) async {
     try {
       final result = await _client.rpc(operation.rpc, params: parameters);
+      if (_notifies.contains(operation)) _sendNotifications();
       return result as String?;
     } on PostgrestException catch (error) {
       throw WorkspaceException(switch (error.code) {
@@ -48,6 +49,18 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
   }
 
   static const _bucket = 'task-files';
+
+  /// Changes that can queue push notifications for someone else.
+  static const _notifies = {
+    Operation.updateTask, Operation.addComment, Operation.addCommentWithMentions,
+    Operation.submitTask, Operation.reviewTask,
+  };
+
+  /// Asks the server to send queued notifications now. Anything missed goes out with
+  /// the next change, so failures here are ignored.
+  void _sendNotifications() {
+    unawaited(_client.functions.invoke('push').then((_) {}, onError: (Object _) {}));
+  }
   static const _avatars = 'avatars';
 
   @override

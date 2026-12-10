@@ -17,6 +17,7 @@ import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/members/members_screen.dart';
 import 'features/profile/choose_name_screen.dart';
+import 'features/push/push.dart';
 import 'features/reminders/reminders.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/search/search_screen.dart';
@@ -173,6 +174,7 @@ class TaskFlowApp extends ConsumerStatefulWidget {
 class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<String>? _reminderTaps;
+  final _pushSubscriptions = <StreamSubscription<PushMessage>>[];
 
   @override
   void initState() {
@@ -183,18 +185,41 @@ class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingOb
     unawaited(reminders.launchPayload().then((payload) {
       if (payload != null) _openReminder(payload);
     }, onError: (Object _) {}));
+    final push = ref.read(pushPlatformProvider);
+    _pushSubscriptions
+      ..add(push.opened.listen((message) => _open(message.location)))
+      ..add(push.foreground.listen(_showPush));
+    unawaited(push.initial().then((message) => _open(message?.location), onError: (Object _) {}));
+  }
+
+  /// Notifications that arrive while the app is open show inside it.
+  void _showPush(PushMessage message) {
+    final title = message.title;
+    if (title == null) return;
+    final location = message.location;
+    _messenger.currentState
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message.body == null ? title : '$title\n${message.body}'),
+        action: location == null ? null : SnackBarAction(label: 'Open', onPressed: () => _open(location)),
+      ));
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_reminderTaps?.cancel());
+    for (final subscription in _pushSubscriptions) {
+      unawaited(subscription.cancel());
+    }
     super.dispose();
   }
 
   /// Opens the task a tapped reminder is about, once someone is signed in.
-  Future<void> _openReminder(String payload) async {
-    final location = reminderLocation(payload);
+  Future<void> _openReminder(String payload) => _open(reminderLocation(payload));
+
+  /// Opens a task from a notification, once someone is signed in.
+  Future<void> _open(String? location) async {
     if (location == null) return;
     try {
       if (await ref.read(sessionProvider.future) == null || !mounted) return;
@@ -218,6 +243,8 @@ class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingOb
     ref.listen(accountsProvider, (_, _) {});
     // Keeps due-date reminders in step with the active account's tasks.
     ref.listen(reminderSyncProvider, (_, _) {});
+    // Links this phone to the active account for push notifications.
+    ref.listen(pushControllerProvider, (_, _) {});
     ref.listen(workspaceSyncIssueProvider, (previous, issue) {
       if (!issue || ref.read(workspaceProvider).asData == null) return;
       _messenger.currentState?.showSnackBar(SnackBar(
