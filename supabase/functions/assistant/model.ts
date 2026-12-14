@@ -21,6 +21,8 @@ export interface ModelSettings {
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   log?: (message: string) => void;
+  /** Reports how each successful answer went, for the function logs. */
+  report?: (message: string) => void;
 }
 
 /** Called with the text written so far while the answer streams in. */
@@ -55,7 +57,13 @@ async function askOnce(
   let response: Response;
   try {
     response = await call(true);
-    if (response.status === 400 || response.status === 422) response = await call(false);
+    if (response.status === 400 || response.status === 422) {
+      (settings.log ?? console.error)(
+        `Model ${model} refused JSON mode or the thinking setting (${response.status}): ` +
+          `${(await response.text()).slice(0, 300)}. Sending again without them.`,
+      );
+      response = await call(false);
+    }
   } catch (error) {
     throw new ModelError(0, `Could not reach the model: ${error}`);
   }
@@ -134,11 +142,26 @@ export async function askModel(
           shown = false;
           stream?.onRestart();
         }
-        return await askOnce(settings, model, messages, handlers);
+        const started = Date.now();
+        let pieces = 0;
+        let firstPiece = 0;
+        const counted = handlers && {
+          onPiece: (piece: string) => {
+            if (pieces++ === 0) firstPiece = Date.now() - started;
+            handlers.onPiece(piece);
+          },
+          onRestart: handlers.onRestart,
+        };
+        const content = await askOnce(settings, model, messages, counted);
+        (settings.report ?? console.log)(
+          `Model ${model} answered on attempt ${attempt} in ${Date.now() - started} ms` +
+            (counted ? `, first text after ${firstPiece} ms, ${pieces} pieces` : ""),
+        );
+        return content;
       } catch (error) {
         lastError = error;
         const status = error instanceof ModelError ? error.status : 0;
-        log(`Model ${model}, attempt ${attempt}, status ${status}: ${error}`);
+        log(`Model ${model}, attempt ${attempt}, status ${status}: ${String(error).slice(0, 400)}`);
         if (status === 429) {
           limited = true;
           break;

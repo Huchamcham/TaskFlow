@@ -167,6 +167,13 @@ Deno.test("the reply is read out of the JSON answer while it streams in", () => 
     assertEquals(text, 'Line one\nSays "hi" été.');
   }
   assertEquals(new ReplyExtractor().feed('{"proposals": []}'), "", "no reply yet means nothing to show");
+
+  const plain = new ReplyExtractor();
+  assertEquals(plain.feed("  Two tasks"), "  Two tasks", "plain-text answers show as they are written");
+  assertEquals(plain.feed(" are overdue."), " are overdue.");
+
+  const fenced = new ReplyExtractor();
+  assertEquals(fenced.feed('```json\n{"reply": "Fenced'), "Fenced", "answers wrapped in a code block still stream");
 });
 
 Deno.test("streaming requests are recognised", () => {

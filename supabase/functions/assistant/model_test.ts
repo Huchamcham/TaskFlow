@@ -39,7 +39,7 @@ function provider(script: Array<number | string | Error | Response>) {
   }) as typeof fetch;
   const settings = {
     baseUrl: "https://ai.test", key: "k", model: "main", fallbacks: ["lite"],
-    fetch: fakeFetch, wait: async () => {}, log: () => {},
+    fetch: fakeFetch, wait: async () => {}, log: () => {}, report: () => {},
   };
   return { asked, bodies, settings };
 }

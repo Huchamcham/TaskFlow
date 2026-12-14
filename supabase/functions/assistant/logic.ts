@@ -373,9 +373,20 @@ export class ReplyExtractor {
   private position = -1;
   private finished = false;
 
+  private plain = false;
+
   feed(piece: string): string {
     this.buffer += piece;
     if (this.finished) return "";
+    // A model that answers in plain text instead of JSON: the whole answer is the reply.
+    if (!this.plain && this.position < 0) {
+      const start = this.buffer.trimStart();
+      if (start.length > 0 && !start.startsWith("{") && !start.startsWith("`")) {
+        this.plain = true;
+        return this.buffer;
+      }
+    }
+    if (this.plain) return piece;
     if (this.position < 0) {
       const start = /"reply"\s*:\s*"/.exec(this.buffer);
       if (!start) return "";

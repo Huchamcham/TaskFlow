@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
 
+  const startedAt = Date.now();
   const authorization = req.headers.get("Authorization");
   if (!authorization) return json({ error: "Sign in to use the assistant." }, 401);
   const supabase = createClient(
@@ -70,6 +71,9 @@ Deno.serve(async (req) => {
     return json({ error: "The assistant is unavailable right now. Try again in a minute." }, 502);
   }
   const messages = buildMessages(snapshot.data as Snapshot, user.id, request);
+  const contextSize = JSON.stringify(messages).length;
+  console.log(`Ready to ask the model after ${Date.now() - startedAt} ms (${request.mode}, ` +
+    `${request.stream ? "streaming" : "single reply"}, ${contextSize} characters of context)`);
   const settings = {
     ...MODEL_SETTINGS,
     key,
@@ -115,6 +119,7 @@ Deno.serve(async (req) => {
             },
           });
           send({ type: "done", ...finish(content) });
+          console.log(`Finished after ${Date.now() - startedAt} ms; ${shown.length} characters shown while writing`);
         } catch (error) {
           send({ type: "error", error: failure(error) });
         }
