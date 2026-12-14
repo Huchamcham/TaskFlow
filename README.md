@@ -50,11 +50,11 @@ New Google accounts pick their own name the first time they sign in and start wi
 
 ### Reminders
 
-The phone schedules reminders at 9 AM, with no server involved:
+The phone schedules reminders at your chosen **Reminder time** (9:00 AM unless you change it in **Profile → Notifications**), with no server involved:
 
 - **Tasks:** for unfinished tasks assigned to you, the day before, on the due date, or both (the default). Tasks in review or done are skipped.
 - **Projects:** projects can have an optional due date (set it in **Edit project**). Owners and members are reminded the day before and on the day, and once more the day after if tasks are still open. Viewers are not reminded. The project list shows "Due Jan 15", or "Overdue since Jan 15" in red.
-- **Daily overdue summary:** each morning, which of your projects have overdue tasks or are past their due date. It is planned a week ahead and recalculated whenever the workspace changes.
+- **Daily overdue summary:** every day at that time, which of your projects have overdue tasks or are past their due date. It is planned a week ahead and recalculated whenever the workspace changes.
 
 Change these in **Profile → Notifications**. Tapping a reminder opens its task or project, and the summary opens Insights. Reminders follow the active account and use inexact alarms, so they need no exact-alarm permission and may arrive a few minutes late. The app compiles against Android SDK 37, as `flutter_local_notifications` requires.
 

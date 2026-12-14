@@ -106,6 +106,17 @@ void main() {
     expect(planReminders(workspace, demoUserId, ReminderTiming.off, now), isEmpty);
   });
 
+  test('reminders arrive at the time the person chose', () {
+    const evening = (hour: 18, minute: 30);
+    final planned = planReminders(workspace, demoUserId, ReminderTiming.both, DateTime(2000),
+      overdueSummary: true, time: evening);
+    expect(planned, isNotEmpty);
+    expect(planned.every((r) => r.when.hour == 18 && r.when.minute == 30), isTrue);
+    expect(parseReminderTime('07:05'), (hour: 7, minute: 5));
+    expect(parseReminderTime('25:00'), defaultReminderTime);
+    expect(parseReminderTime(null), defaultReminderTime);
+  });
+
   test('tapping a reminder opens its task', () {
     final payload = PlannedReminder(
       id: 1, when: DateTime(2099), title: 't', body: 'b', projectId: 'launch', taskId: 'announce',

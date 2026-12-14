@@ -10,7 +10,7 @@ import '../auth/auth_repository.dart';
 
 const reminderPreferenceKey = 'taskflow.reminders.v1';
 
-/// When due-date reminders arrive. Reminders go out at 9 AM local time.
+/// Which days due-date reminders arrive. They arrive at the time the person chose.
 enum ReminderTiming {
   both('Day before and on the day', 'both'),
   dayBefore('Day before', 'day_before'),
@@ -29,7 +29,44 @@ enum ReminderTiming {
   bool get remindsOnDay => this == both || this == dueDay;
 }
 
+/// The default time reminders arrive, until the person picks another.
 const reminderHour = 9;
+
+/// A time of day for reminders, in the phone's local time.
+typedef ReminderTime = ({int hour, int minute});
+
+const defaultReminderTime = (hour: reminderHour, minute: 0);
+
+const reminderTimePreferenceKey = 'taskflow.reminders.time.v1';
+
+/// When reminders arrive each day. Stored on the phone as "HH:MM".
+final reminderTimeProvider = AsyncNotifierProvider<ReminderTimeController, ReminderTime>(ReminderTimeController.new);
+
+class ReminderTimeController extends AsyncNotifier<ReminderTime> {
+  @override
+  Future<ReminderTime> build() async {
+    try {
+      return parseReminderTime(await ref.watch(preferencesProvider).read(reminderTimePreferenceKey));
+    } catch (_) {
+      return defaultReminderTime;
+    }
+  }
+
+  Future<void> select(ReminderTime time) async {
+    state = AsyncData(time);
+    await ref.read(preferencesProvider).write(reminderTimePreferenceKey,
+      '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}');
+  }
+}
+
+ReminderTime parseReminderTime(String? saved) {
+  final parts = saved?.split(':');
+  final hour = int.tryParse(parts?.first ?? ''), minute = int.tryParse(parts?.elementAtOrNull(1) ?? '');
+  if (hour == null || minute == null || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return defaultReminderTime;
+  }
+  return (hour: hour, minute: minute);
+}
 
 /// The most reminders kept scheduled at once. Android allows a few hundred per app.
 const maxReminders = 60;
@@ -68,13 +105,15 @@ class PlannedReminder {
 /// - with [overdueSummary], a morning summary of their projects with overdue tasks or
 ///   past their due date.
 List<PlannedReminder> planReminders(
-  Workspace workspace, String userId, ReminderTiming timing, DateTime now, {bool overdueSummary = false}
+  Workspace workspace, String userId, ReminderTiming timing, DateTime now,
+  {bool overdueSummary = false, ReminderTime time = defaultReminderTime}
 ) {
   final planned = <PlannedReminder>[];
   void add(PlannedReminder reminder) {
     if (reminder.when.isAfter(now)) planned.add(reminder);
   }
-  DateTime at(DateTime day, [int offset = 0]) => DateTime(day.year, day.month, day.day + offset, reminderHour);
+  DateTime at(DateTime day, [int offset = 0]) =>
+      DateTime(day.year, day.month, day.day + offset, time.hour, time.minute);
   bool open(Task task) => task.status != TaskStatus.done;
 
   if (timing != ReminderTiming.off) {
@@ -251,7 +290,8 @@ final reminderSyncProvider = Provider<ReminderSync>((ref) {
   void update() {
     final timing = ref.read(reminderTimingProvider).value;
     final summary = ref.read(overdueSummaryProvider).value;
-    if (timing == null || summary == null) return;
+    final time = ref.read(reminderTimeProvider).value;
+    if (timing == null || summary == null || time == null) return;
     final userId = ref.read(sessionProvider).value?.id;
     if (userId == null) {
       unawaited(sync.apply(const []));
@@ -259,12 +299,13 @@ final reminderSyncProvider = Provider<ReminderSync>((ref) {
     }
     final workspace = ref.read(workspaceProvider).value;
     if (workspace == null) return;
-    unawaited(sync.apply(planReminders(workspace, userId, timing, DateTime.now(), overdueSummary: summary)));
+    unawaited(sync.apply(planReminders(workspace, userId, timing, DateTime.now(), overdueSummary: summary, time: time)));
   }
   ref.listen(sessionProvider, (_, _) => update());
   ref.listen(workspaceProvider, (_, _) => update());
   ref.listen(reminderTimingProvider, (_, _) => update());
   ref.listen(overdueSummaryProvider, (_, _) => update());
+  ref.listen(reminderTimeProvider, (_, _) => update());
   update();
   return sync;
 });

@@ -185,13 +185,15 @@ class _RemindersCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final timing = ref.watch(reminderTimingProvider).value ?? ReminderTiming.both;
+    final time = ref.watch(reminderTimeProvider).value ?? defaultReminderTime;
+    final shown = TimeOfDay(hour: time.hour, minute: time.minute).format(context);
     return SurfaceCard(child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Due date reminders', style: theme.textTheme.titleMedium),
         const SizedBox(height: 3),
         Text(
-          'At 9 AM for your tasks and the projects you work on that have a due date. '
+          'At $shown for your tasks and the projects you work on that have a due date. '
           'Projects also remind you the day after their due date if tasks are still open.',
           style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
         ),
@@ -205,12 +207,33 @@ class _RemindersCard extends ConsumerWidget {
               onSelected: (_) => tryAction(context, () => ref.read(reminderTimingProvider.notifier).select(option)),
             ),
         ]),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.schedule_rounded),
+          title: const Text('Reminder time'),
+          subtitle: const Text('Used for every reminder'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(shown, style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.w600)),
+            const Icon(Icons.chevron_right_rounded),
+          ]),
+          onTap: () async {
+            final picked = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: time.hour, minute: time.minute),
+              helpText: 'Remind me at',
+            );
+            if (picked != null && context.mounted) {
+              await tryAction(context, () => ref.read(reminderTimeProvider.notifier)
+                  .select((hour: picked.hour, minute: picked.minute)));
+            }
+          },
+        ),
         const Divider(),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Daily overdue summary'),
-          subtitle: const Text('Each morning, which of your projects have overdue tasks.'),
+          subtitle: const Text('Every day at your reminder time: which of your projects have overdue work.'),
           value: ref.watch(overdueSummaryProvider).value ?? true,
           onChanged: (on) => tryAction(context, () => ref.read(overdueSummaryProvider.notifier).select(on)),
         ),
