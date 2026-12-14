@@ -62,6 +62,17 @@ Setup: create a Firebase project, add the Android app `com.hucham.taskflow`, and
 
 Each time the workspace loads, a copy is saved on the phone for the signed-in account. When the server cannot be reached, the app shows that copy with a banner, and everyday changes still work: tasks, sections, comments, labels, submissions, reviews, project edits, and your profile. They are applied to the saved copy straight away and queued. The app retries every 20 seconds (or when you tap **Retry**) and sends the queue in order. Things created offline get the server's ids as they are created, so later changes to them still land. If the server refuses a queued change, for example because someone deleted that task meanwhile, the app says which one. Changes that need the server (files, invitations, joining companies, creating projects, the assistant) say so while offline.
 
+### iOS
+
+The `ios/` project is set up (bundle ID `com.hucham.taskflow`, iOS 15 or newer) with the sign-in return link, photo and camera permission text, background push, and notifications that show while the app is open. Building it needs a Mac with Xcode:
+
+1. On the Mac, clone the repo, run `flutter pub get`, then open `ios/Runner.xcworkspace` in Xcode.
+2. Under **Runner → Signing & Capabilities**, pick your Apple team, then add the **Push Notifications** and **Background Modes → Remote notifications** capabilities.
+3. For push: in Firebase, add an iOS app with bundle ID `com.hucham.taskflow`, download `GoogleService-Info.plist`, and drag it into the `Runner` folder in Xcode (it is gitignored). Then create an APNs key in your Apple Developer account and upload it under Firebase **Project settings → Cloud Messaging → Apple app configuration**. Push needs a paid Apple Developer account and a real iPhone; everything else runs in the Simulator.
+4. Run with `flutter run --dart-define-from-file=config.local.json` and pick the iPhone or Simulator.
+
+Without `GoogleService-Info.plist` the app runs normally without push.
+
 ### Invitation behavior
 
 Inviting a verified account adds the person to the project. A new address is saved under **Pending invitations**. Use **Copy invitation text** to share it with a teammate. The membership is granted when that teammate confirms the matching address. Supabase sends the signup confirmation email through its Auth configuration.

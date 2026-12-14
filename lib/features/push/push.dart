@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -63,8 +64,10 @@ class SupabasePushBackend implements PushBackend {
   final SupabaseClient _client;
 
   @override
-  Future<void> register(String token) =>
-      _client.rpc('tf_register_push_token', params: {'p_token': token, 'p_platform': 'android'});
+  Future<void> register(String token) => _client.rpc('tf_register_push_token', params: {
+    'p_token': token,
+    'p_platform': defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android',
+  });
 
   @override
   Future<void> unregister(String token) =>

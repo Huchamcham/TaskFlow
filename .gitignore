@@ -21,3 +21,4 @@ android/.kotlin/
 
 # Firebase app config (each developer downloads their own)
 android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
