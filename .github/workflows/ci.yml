@@ -59,12 +59,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      # A fixed version: asking GitHub for "latest" hits its rate limit on shared machines.
+      - id: cli
+        uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0
       - run: supabase db start
       - run: supabase test db
-      - if: always()
+      - if: always() && steps.cli.outcome == 'success'
         run: supabase stop --no-backup
 
   functions:
