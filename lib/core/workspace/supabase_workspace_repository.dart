@@ -145,7 +145,8 @@ class SupabaseWorkspaceRepository implements RemoteWorkspaceRepository {
     try {
       final response = await _client.functions
           .invoke('assistant', body: request)
-          .timeout(const Duration(seconds: 60));
+          // Leaves room for the server to retry a busy model and try its fallback.
+          .timeout(const Duration(seconds: 100));
       return (response.data as Map).cast<String, dynamic>();
     } on FunctionException catch (error) {
       final details = error.details;
