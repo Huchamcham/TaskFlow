@@ -2,9 +2,11 @@
 
 [![TaskFlow checks](https://github.com/hucham/taskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/hucham/taskflow/actions/workflows/ci.yml)
 
-TaskFlow is a team task manager for Android and iOS, in the spirit of Asana. Companies, projects, boards, assignments with review, file hand-offs, reminders, push notifications, offline mode, and an AI assistant, built with Flutter on a Supabase (Postgres) backend.
+TaskFlow is a mobile app for teams to plan and track their work. You set up your company with its branches and departments, create projects, and break them into tasks on lists, boards, and a calendar. Anyone on the team can assign a task to a colleague and attach the files they need; the colleague submits the finished work, and the person who assigned it approves it or sends it back with a note.
 
-It runs in two modes: a **demo** with sample data saved on the phone, and a **connected** mode where teams share a workspace through Supabase.
+Along the way, everyone gets reminders before things are due and notifications when work is assigned, commented on, or reviewed. An Insights screen shows what's done, what's overdue, and who is holding what, and a built-in AI assistant can summarise a project or suggest next steps. The app keeps working offline and syncs when the connection returns.
+
+TaskFlow runs on Android and iOS, built with Flutter on a Supabase (Postgres) backend. It can also run as a **demo** with sample data saved on the phone, without any server.
 
 <p>
   <img src="docs/screenshots/home.png" width="200" alt="Home with tasks needing attention">
