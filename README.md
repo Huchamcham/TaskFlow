@@ -1,6 +1,6 @@
 # TaskFlow
 
-[![TaskFlow checks](https://github.com/hucham/taskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/hucham/taskflow/actions/workflows/ci.yml)
+[![TaskFlow checks](https://github.com/Huchamcham/taskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/Huchamcham/taskflow/actions/workflows/ci.yml)
 
 TaskFlow is a mobile app for teams to plan and track their work. You set up your company with its branches and departments, create projects, and break them into tasks on lists, boards, and a calendar. Anyone on the team can assign a task to a colleague and attach the files they need; the colleague submits the finished work, and the person who assigned it approves it or sends it back with a note.
 
