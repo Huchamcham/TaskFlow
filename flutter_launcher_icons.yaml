@@ -1,0 +1,12 @@
+# App icon. Regenerate with: dart run flutter_launcher_icons
+# Sources live in assets/icon (icon.svg is the editable original).
+flutter_launcher_icons:
+  image_path: "assets/icon/icon.png"
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  min_sdk_android: 21
+  # Android 8+ adaptive icon, and Android 13+ themed (one-colour) icon.
+  adaptive_icon_background: "assets/icon/background.png"
+  adaptive_icon_foreground: "assets/icon/foreground.png"
+  adaptive_icon_monochrome: "assets/icon/monochrome.png"
