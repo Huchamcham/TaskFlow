@@ -1,14 +1,28 @@
 name: TaskFlow checks
 
-on: [push, pull_request]
+# Runs on every push and pull request. Nothing here needs secrets: the app builds in
+# demo mode, Firebase is optional, and the database tests use a local Supabase stack.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.50.1'
 
 jobs:
-  flutter:
+  app:
+    name: App tests and Android build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - uses: actions/setup-java@v4
@@ -18,21 +32,47 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: dart run tool/setup_mobile.dart --android-only
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
           name: taskflow-demo-apk
           path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+
+  ios:
+    name: iOS build
+    # GitHub's free macOS machines, so the iOS app is checked without owning a Mac.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # A Simulator build needs no Apple signing.
+      - run: flutter build ios --simulator --debug
 
   database:
+    name: Database tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
           version: latest
-      - run: supabase start
+      - run: supabase db start
       - run: supabase test db
       - if: always()
-        run: supabase stop
+        run: supabase stop --no-backup
+
+  functions:
+    name: Edge Function tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno test supabase/functions

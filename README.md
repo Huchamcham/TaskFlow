@@ -1,21 +1,59 @@
 # TaskFlow
 
-TaskFlow is a Flutter app for small teams to organize projects, assign work, and track tasks in lists or on a Kanban board. The same app can run with sample projects on one device or connect to Supabase for team collaboration.
+[![TaskFlow checks](https://github.com/hucham/taskflow/actions/workflows/ci.yml/badge.svg)](https://github.com/hucham/taskflow/actions/workflows/ci.yml)
+
+TaskFlow is a team task manager for Android and iOS, in the spirit of Asana. Companies, projects, boards, assignments with review, file hand-offs, reminders, push notifications, offline mode, and an AI assistant, built with Flutter on a Supabase (Postgres) backend.
+
+It runs in two modes: a **demo** with sample data saved on the phone, and a **connected** mode where teams share a workspace through Supabase.
+
+<p>
+  <img src="docs/screenshots/home.png" width="200" alt="Home with tasks needing attention">
+  <img src="docs/screenshots/board.png" width="200" alt="Project board">
+  <img src="docs/screenshots/task.png" width="200" alt="Task details">
+  <img src="docs/screenshots/insights.png" width="200" alt="Insights dashboard">
+</p>
+<p>
+  <img src="docs/screenshots/projects.png" width="200" alt="Projects list with due dates">
+  <img src="docs/screenshots/home_dark.png" width="200" alt="Home in dark mode">
+</p>
+
+## Features
+
+- **Projects and boards:** list, Kanban board (drag cards between sections), and calendar views; sections, subtasks, labels, priorities, due dates, recurring tasks, and project due dates.
+- **Companies:** create a company with optional branches (locations or regions) and departments, Owner/Admin/Member roles, and add people by email or invite code. Anyone in a company can create tasks in its projects and assign any colleague.
+- **Assign, submit, review:** attach brief files when assigning; the assignee submits their finished file, and the person who assigned it approves or sends it back with a note.
+- **Viewers:** clients or stakeholders can follow a project, comment, and download files without editing.
+- **Collaboration:** comments with @mentions, a per-task activity history, live updates between devices, and search with filters.
+- **Notifications:** push notifications for assignments, comments, mentions, and reviews (Firebase Cloud Messaging), plus on-device reminders for task and project due dates and a daily overdue summary at a time you choose.
+- **Insights:** completed work per week, status breakdown, open and overdue work per person, and progress per project.
+- **Offline mode:** the last workspace is saved on the phone; changes made offline are queued and synced in order when the connection returns.
+- **AI assistant:** summarises a project, suggests subtasks, and drafts tasks you confirm before they are created (Gemini free tier, key kept on the server).
+- **Accounts:** email or Google sign-in, several accounts on one phone with quick switching, profile photos, light and dark themes.
+
+## How it is built
+
+| Area | Implementation |
+| --- | --- |
+| App | Flutter (Material 3), Riverpod for state, go_router with a session guard |
+| Data | Immutable Dart models behind one repository interface, with demo, Supabase, and offline implementations |
+| Database | Postgres on Supabase: Row Level Security on every table, and all writes through checked `security definer` functions |
+| Live updates | Private per-account Realtime channels that trigger an authorized refresh |
+| Files | Supabase Storage with per-project access rules |
+| Server code | Supabase Edge Functions (Deno/TypeScript) for the AI assistant and push delivery |
+| Notifications | Database triggers queue pushes, an Edge Function sends them through FCM; due-date reminders are scheduled on the phone |
+| Tests | Flutter unit and widget tests, pgTAP database tests, and Deno tests, run by GitHub Actions along with Android and iOS builds |
 
 ## Run the mobile demo
 
-Install the latest stable Flutter SDK (3.47 or newer) and set up an Android emulator or phone. Use a Mac with Xcode for iOS builds. [Flutter installation guide](https://docs.flutter.dev/install)
+Install the latest stable Flutter SDK (3.47 or newer) and set up an Android emulator or phone. iOS builds need a Mac with Xcode (see **iOS** below); GitHub Actions also builds the iOS app on every push. [Flutter installation guide](https://docs.flutter.dev/install)
 
 Run these commands from the `taskflow` folder.
 
 ```sh
 flutter pub get
-dart run tool/setup_mobile.dart --android-only
 flutter devices
 flutter run
 ```
-
-The setup command generates the Flutter Android runner and configures the auth callback. Omit `--android-only` to generate both mobile runners. Existing runner folders are preserved.
 
 The demo opens **Home** with sample projects, due tasks, and project progress. Use the sliders icon to show, hide, and reorder Home cards. Layout preferences, recent tasks, and comment drafts are saved on the device for each account. Open **Profile → Appearance** to choose **System**, **Light**, or **Dark**. In a project, tap **Board** and hold a card to drag it. The task details screen also has a **Move task** action.
 
@@ -83,15 +121,7 @@ Without `GoogleService-Info.plist` the app runs normally without push.
 
 Inviting a verified account adds the person to the project. A new address is saved under **Pending invitations**. Use **Copy invitation text** to share it with a teammate. The membership is granted when that teammate confirms the matching address. Supabase sends the signup confirmation email through its Auth configuration.
 
-## How it is built
-
-| Area | Implementation |
-| --- | --- |
-| Mobile | Flutter Material 3, with original Light and Dark palettes |
-| State and routing | Riverpod controllers and a go_router session guard |
-| Data | Immutable Dart models and repository adapters for demo data and Supabase |
-| Database | Seven Postgres tables with Row Level Security and checked mutation functions |
-| Live updates | Private per-account Realtime notifications followed by an authorized refresh |
+## Design notes
 
 The workspace snapshot loads the data visible to the signed-in account in one request. This keeps the list, board, and project counters consistent for the small teams in the brief. Individual task edits send only the changed fields. Board moves show immediately and roll back if the save is rejected.
 
@@ -108,10 +138,15 @@ The workspace snapshot loads the data visible to the signed-in account in one re
 flutter analyze
 flutter test
 supabase test db
+deno test supabase/functions
 ```
+
+GitHub Actions runs all of these on every push, and also builds the Android APK (downloadable from the run as `taskflow-demo-apk`) and the iOS app for the Simulator.
 
 The Flutter suites cover theme persistence, the demo workspace, quick-add and autosave, list and board preference, auth-form validation, and rollback after a rejected move. The database suite exercises access from different accounts, invitation claiming, permissions, and task and section rules.
 
 For the two-device check, sign in as Alex on one device and Sam on the other. Move a card and post a comment as Alex. Sam should see both changes automatically. Sign in as Jules before inviting that account and check that the project is hidden. Remove Sam and check that the project disappears from Sam’s account and their project assignments clear. Finally, restart in both Light and Dark mode and review the list, board, task details, and dialogs at a larger system text size.
 
-The source is ready for these checks. Flutter builds, device behavior, and hosted Supabase collaboration still need to be verified with the relevant SDKs and two test sessions.
+## License
+
+MIT. See [LICENSE](LICENSE).
