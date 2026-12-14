@@ -149,11 +149,16 @@ class Wordmark extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconBadge(
-          Icons.view_timeline_rounded,
-          size: large ? 48 : 35,
-          color: theme.colorScheme.primary,
-          ink: theme.colorScheme.onPrimary,
+        // The app icon, so the logo matches the home screen.
+        ClipRRect(
+          borderRadius: BorderRadius.circular((large ? 48 : 35) * 0.24),
+          child: Image.asset(
+            'assets/brand/logo.png',
+            width: large ? 48 : 35,
+            height: large ? 48 : 35,
+            filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true,
+          ),
         ),
         const SizedBox(width: 10),
         Flexible(child: Text(

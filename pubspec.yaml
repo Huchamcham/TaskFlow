@@ -31,3 +31,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # The in-app logo (same artwork as the app icon in assets/icon).
+    - assets/brand/logo.png
