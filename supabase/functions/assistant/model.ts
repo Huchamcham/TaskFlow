@@ -116,13 +116,28 @@ async function readStream(body: ReadableStream<Uint8Array>, stream: StreamHandle
   return content;
 }
 
+/** Models that recently said they were overloaded, with when to trust them again. */
+const overloadedUntil = new Map<string, number>();
+const OVERLOAD_PAUSE_MS = 2 * 60_000;
+
+/** Forgets recent overloads (for tests). */
+export function resetOverloads() {
+  overloadedUntil.clear();
+}
+
 /** Asks the main model, retrying once if it is busy or unreachable, then each fallback model. */
 export async function askModel(
   messages: unknown[], settings: ModelSettings, stream?: StreamHandlers,
 ): Promise<string> {
   const wait = settings.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = settings.log ?? console.error;
-  const models = [settings.model, ...settings.fallbacks.filter((model) => model !== settings.model)];
+  const listed = [settings.model, ...settings.fallbacks.filter((model) => model !== settings.model)];
+  // Models that were overloaded in the last two minutes go last, so busy ones don't cost time.
+  const now = Date.now();
+  const models = [
+    ...listed.filter((model) => (overloadedUntil.get(model) ?? 0) <= now),
+    ...listed.filter((model) => (overloadedUntil.get(model) ?? 0) > now),
+  ];
   let limited = false;
   let lastError: unknown = null;
   let shown = false;
@@ -164,6 +179,11 @@ export async function askModel(
         log(`Model ${model}, attempt ${attempt}, status ${status}: ${String(error).slice(0, 400)}`);
         if (status === 429) {
           limited = true;
+          break;
+        }
+        // Overloaded: another model is the quickest way to an answer.
+        if (status === 503) {
+          overloadedUntil.set(model, Date.now() + OVERLOAD_PAUSE_MS);
           break;
         }
         // A request the provider rejects (such as an unknown model name) will not work on retry.

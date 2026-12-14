@@ -5,9 +5,10 @@
 //                provider's key.
 //   AI_BASE_URL  optional. Defaults to Gemini's OpenAI-compatible endpoint. For Groq's free plan
 //                use https://api.groq.com/openai/v1
-//   AI_MODEL     optional. Defaults to gemini-3.6-flash; for Groq try openai/gpt-oss-120b.
+//   AI_MODEL     optional. Defaults to gemini-3.5-flash-lite, which is quick and rarely
+//                overloaded on the free tier; for Groq try openai/gpt-oss-120b.
 //   AI_FALLBACK_MODELS  optional, comma-separated. Tried when the main model is busy or over
-//                its free quota. Defaults to gemini-3.5-flash-lite on Gemini.
+//                its free quota. Defaults to gemini-3.6-flash on Gemini.
 //
 // Everything the model sees is read with the person's own sign-in, so Row Level Security
 // limits it to what they can already see. Suggestions are checked again before they are returned,
@@ -19,11 +20,11 @@ import { askModel, RateLimited } from "./model.ts";
 
 const BASE_URL = (Deno.env.get("AI_BASE_URL") ?? "https://generativelanguage.googleapis.com/v1beta/openai")
   .replace(/\/$/, "");
-const MODEL = Deno.env.get("AI_MODEL") ?? "gemini-3.6-flash";
+const MODEL = Deno.env.get("AI_MODEL") ?? "gemini-3.5-flash-lite";
 // Tried when the main model is busy or over its free quota. Each Gemini model has its own
 // free quota, so a lighter one is usually available when the main one is not.
 const FALLBACK_MODELS = (Deno.env.get("AI_FALLBACK_MODELS") ??
-  (BASE_URL.includes("generativelanguage") ? "gemini-3.5-flash-lite" : ""))
+  (BASE_URL.includes("generativelanguage") ? "gemini-3.6-flash" : ""))
   .split(",").map((model) => model.trim()).filter((model) => model && model !== MODEL);
 
 const cors = {

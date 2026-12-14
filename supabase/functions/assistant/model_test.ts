@@ -1,5 +1,5 @@
 import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
-import { askModel, ModelError, RateLimited } from "./model.ts";
+import { askModel, ModelError, RateLimited, resetOverloads } from "./model.ts";
 
 /** A streamed answer in OpenAI's server-sent event format, split into the given pieces. */
 function streamed(pieces: string[], { failAfter }: { failAfter?: number } = {}) {
@@ -25,6 +25,7 @@ function streamed(pieces: string[], { failAfter }: { failAfter?: number } = {}) 
 
 /** A fake provider that answers each call from a script, and records the models asked. */
 function provider(script: Array<number | string | Error | Response>) {
+  resetOverloads();
   const asked: string[] = [];
   const bodies: Record<string, unknown>[] = [];
   const fakeFetch = (async (_url: string, init: RequestInit) => {
@@ -44,10 +45,18 @@ function provider(script: Array<number | string | Error | Response>) {
   return { asked, bodies, settings };
 }
 
-Deno.test("a busy model is retried once, then the fallback model answers", async () => {
-  const { asked, settings } = provider([503, 503, '{"reply":"hi"}']);
+Deno.test("a failing model is retried once, then the fallback model answers", async () => {
+  const { asked, settings } = provider([500, 500, '{"reply":"hi"}']);
   assertEquals(await askModel([], settings), '{"reply":"hi"}');
   assertEquals(asked, ["main", "main", "lite"]);
+});
+
+Deno.test("an overloaded model is skipped at once, and tried last for a while", async () => {
+  const { asked, settings } = provider([503, '{"reply":"from lite"}', '{"reply":"lite again"}']);
+  assertEquals(await askModel([], settings), '{"reply":"from lite"}');
+  assertEquals(asked, ["main", "lite"], "no second try of the overloaded model");
+  assertEquals(await askModel([], settings), '{"reply":"lite again"}');
+  assertEquals(asked, ["main", "lite", "lite"], "the next question goes to the available model first");
 });
 
 Deno.test("a model over its quota goes straight to the fallback", async () => {
@@ -81,6 +90,7 @@ Deno.test("the thinking level can be lowered for quick questions", async () => {
 });
 
 Deno.test("an empty answer counts as a failure and moves on", async () => {
+  resetOverloads();
   const { asked, settings } = provider(["", "", '{"reply":"lite"}']);
   assertEquals(await askModel([], settings), '{"reply":"lite"}');
   assertEquals(asked, ["main", "main", "lite"]);
