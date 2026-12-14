@@ -404,6 +404,15 @@ class _DashboardPanel extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => context.push('/insights?project=${Uri.encodeComponent(project.id)}'),
+            icon: const Icon(Icons.bar_chart_rounded),
+            label: const Text('See insights'),
+          ),
+        ),
       ],
     );
   }

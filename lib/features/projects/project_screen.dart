@@ -98,6 +98,8 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
 
   Future<void> _projectAction(_ProjectAction action, Project project) async {
     switch (action) {
+      case _ProjectAction.insights:
+        await context.push<void>('/insights?project=${Uri.encodeComponent(project.id)}');
       case _ProjectAction.edit:
         await context.push<void>('$_route/edit');
       case _ProjectAction.archive:
@@ -145,16 +147,18 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
             onPressed: () => context.push('/assistant?summarize=${project.id}'),
           ),
           IconButton(tooltip: 'Project members', icon: const Icon(Icons.group_outlined), onPressed: () => context.push('$_route/members')),
-          if (project.ownerId == userId)
-            PopupMenuButton<_ProjectAction>(
-              tooltip: 'Project options',
-              onSelected: (action) => _projectAction(action, project),
-              itemBuilder: (context) => [
+          PopupMenuButton<_ProjectAction>(
+            tooltip: 'Project options',
+            onSelected: (action) => _projectAction(action, project),
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: _ProjectAction.insights, child: Text('Insights')),
+              if (project.ownerId == userId) ...[
                 const PopupMenuItem(value: _ProjectAction.edit, child: Text('Edit project')),
                 PopupMenuItem(value: _ProjectAction.archive, child: Text(project.archived ? 'Restore project' : 'Archive project')),
                 const PopupMenuItem(value: _ProjectAction.delete, child: Text('Delete project')),
               ],
-            ),
+            ],
+          ),
         ],
       ]),
       body: WorkspaceGate(builder: (data) {
@@ -287,7 +291,7 @@ class _ProjectScreenState extends ConsumerState<ProjectScreen> {
 
 enum _ProjectView { list, board, calendar }
 enum _SectionAction { rename, earlier, later, delete }
-enum _ProjectAction { edit, archive, delete }
+enum _ProjectAction { insights, edit, archive, delete }
 
 class _SectionList extends StatelessWidget {
   const _SectionList({

@@ -15,6 +15,7 @@ import 'features/calendar/calendar_screen.dart';
 import 'features/companies/companies_screen.dart';
 import 'features/companies/company_screen.dart';
 import 'features/home/home_screen.dart';
+import 'features/insights/insights_screen.dart';
 import 'features/members/members_screen.dart';
 import 'features/profile/choose_name_screen.dart';
 import 'features/push/push.dart';
@@ -134,6 +135,9 @@ final _routerProvider = Provider<GoRouter>((ref) {
         summarizeProjectId: state.uri.queryParameters['summarize'],
       )),
       GoRoute(path: '/calendar', builder: (context, state) => const CalendarScreen()),
+      GoRoute(path: '/insights', builder: (context, state) => InsightsScreen(
+        projectId: state.uri.queryParameters['project'],
+      )),
       GoRoute(path: '/search', builder: (context, state) => const SearchScreen()),
     ],
   );
