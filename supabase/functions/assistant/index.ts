@@ -47,25 +47,32 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!,
     { global: { headers: { Authorization: authorization } } },
   );
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return json({ error: "Sign in to use the assistant." }, 401);
-
   const request = readRequest(await req.json().catch(() => null));
   if (!request) return json({ error: "That request is not valid." }, 400);
 
-  const spent = await supabase.rpc("tf_assistant_spend");
+  // These three do not depend on each other, so they run at the same time.
+  const [auth, spent, snapshot] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase.rpc("tf_assistant_spend"),
+    supabase.rpc("tf_workspace"),
+  ]);
+  const user = auth.data.user;
+  if (!user) return json({ error: "Sign in to use the assistant." }, 401);
   if (spent.error) {
     const limited = spent.error.code === "TF011";
     return json({ error: limited ? `${spent.error.message}.` : "Could not start the assistant." }, limited ? 429 : 500);
   }
-
-  const snapshot = await supabase.rpc("tf_workspace");
   if (snapshot.error) return json({ error: "Could not read your workspace." }, 500);
 
   try {
     const key = Deno.env.get("AI_API_KEY");
     if (!key) throw new Error("AI_API_KEY is not set");
-    const content = await askModel(buildMessages(snapshot.data as Snapshot, user.id, request), { ...MODEL_SETTINGS, key });
+    const content = await askModel(buildMessages(snapshot.data as Snapshot, user.id, request), {
+      ...MODEL_SETTINGS,
+      key,
+      // Quick questions need little thinking; summaries and subtask ideas get a bit more.
+      reasoningEffort: request.mode === "chat" ? "minimal" : "low",
+    });
     const { reply, proposals } = parseOutput(content);
     return json({
       reply: reply || "I couldn't come up with an answer. Try asking another way.",

@@ -51,6 +51,12 @@ Deno.test("providers without JSON mode get the request again without extras", as
   assert(!("response_format" in bodies[1]) && !("reasoning_effort" in bodies[1]));
 });
 
+Deno.test("the thinking level can be lowered for quick questions", async () => {
+  const { bodies, settings } = provider(['{"reply":"quick"}']);
+  await askModel([], { ...settings, reasoningEffort: "minimal" });
+  assertEquals(bodies[0].reasoning_effort, "minimal");
+});
+
 Deno.test("an empty answer counts as a failure and moves on", async () => {
   const { asked, settings } = provider(["", "", '{"reply":"lite"}']);
   assertEquals(await askModel([], settings), '{"reply":"lite"}');

@@ -16,6 +16,8 @@ export interface ModelSettings {
   key: string;
   model: string;
   fallbacks: string[];
+  /** How much the model thinks first. Gemini 3 accepts minimal, low, medium, or high. */
+  reasoningEffort?: "minimal" | "low" | "medium" | "high";
   fetch?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
   log?: (message: string) => void;
@@ -35,7 +37,7 @@ async function askOnce(settings: ModelSettings, model: string, messages: unknown
         max_tokens: 2500,
         // JSON mode and light thinking keep answers quick and readable. Providers that do
         // not support them reject the request, so it is sent again without them.
-        ...(extras ? { response_format: { type: "json_object" }, reasoning_effort: "low" } : {}),
+        ...(extras ? { response_format: { type: "json_object" }, reasoning_effort: settings.reasoningEffort ?? "low" } : {}),
       }),
       signal: AbortSignal.timeout(25_000),
     });
