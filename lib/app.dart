@@ -148,20 +148,61 @@ final _routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-class _TabShell extends StatelessWidget {
+class _TabShell extends ConsumerWidget {
   const _TabShell({required this.shell});
 
   final StatefulNavigationShell shell;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: shell,
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    body: Column(children: [
+      const _OfflineBanner(),
+      Expanded(child: MediaQuery.removePadding(
+        context: context,
+        removeTop: ref.watch(syncStatusProvider.select((status) => status.offline)),
+        child: shell,
+      )),
+    ]),
     bottomNavigationBar: WorkspaceTabs(
       selected: WorkspaceTab.values[shell.currentIndex],
       // Tapping the current tab again returns it to its first screen.
       onSelect: (tab) => shell.goBranch(tab.index, initialLocation: tab.index == shell.currentIndex),
     ),
   );
+}
+
+/// Shown while the app is working from the copy saved on this phone.
+class _OfflineBanner extends ConsumerWidget {
+  const _OfflineBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(syncStatusProvider);
+    if (!status.offline) return const SizedBox.shrink();
+    final colors = Theme.of(context).colorScheme;
+    final waiting = status.pending == 0
+        ? 'Changes you make will sync when you reconnect.'
+        : '${status.pending} ${status.pending == 1 ? 'change' : 'changes'} waiting to sync.';
+    return Material(
+      color: colors.secondaryContainer,
+      child: SafeArea(bottom: false, child: Semantics(
+        liveRegion: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(children: [
+            Icon(Icons.cloud_off_rounded, color: colors.onSecondaryContainer),
+            const SizedBox(width: 12),
+            Expanded(child: Text("You're offline. $waiting",
+              style: TextStyle(color: colors.onSecondaryContainer))),
+            TextButton(
+              onPressed: () => ref.read(syncStatusProvider.notifier).retry(),
+              child: const Text('Retry'),
+            ),
+          ]),
+        ),
+      )),
+    );
+  }
 }
 
 class _RouterRefresh extends ChangeNotifier {
@@ -249,6 +290,18 @@ class _TaskFlowAppState extends ConsumerState<TaskFlowApp> with WidgetsBindingOb
     ref.listen(reminderSyncProvider, (_, _) {});
     // Links this phone to the active account for push notifications.
     ref.listen(pushControllerProvider, (_, _) {});
+    // Reports what happened to changes made offline, once they are sent.
+    ref.listen(syncStatusProvider, (previous, status) {
+      if (status.synced == 0 && status.failed.isEmpty) return;
+      final message = status.failed.isNotEmpty
+          ? '${status.failed.length} offline ${status.failed.length == 1 ? 'change' : 'changes'} could not be saved. '
+            '${status.failed.first}'
+          : 'Back online. ${status.synced} ${status.synced == 1 ? 'change' : 'changes'} synced.';
+      _messenger.currentState
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+      ref.read(syncStatusProvider.notifier).acknowledge();
+    });
     ref.listen(workspaceSyncIssueProvider, (previous, issue) {
       if (!issue || ref.read(workspaceProvider).asData == null) return;
       _messenger.currentState?.showSnackBar(SnackBar(

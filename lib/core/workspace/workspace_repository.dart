@@ -92,3 +92,8 @@ class WorkspaceException implements Exception {
   @override
   String toString() => message;
 }
+
+/// The server could not be reached, as opposed to the server refusing a change.
+class OfflineException extends WorkspaceException {
+  const OfflineException([super.message = "You're offline. This needs an internet connection."]);
+}

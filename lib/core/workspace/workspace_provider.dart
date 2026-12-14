@@ -6,16 +6,66 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/auth_repository.dart';
 import '../device_preferences.dart';
 import 'demo_workspace_repository.dart';
+import 'offline_workspace_repository.dart';
 import 'supabase_workspace_repository.dart';
 import 'workspace.dart';
 import 'workspace_repository.dart';
 
 final workspaceRepositoryProvider = Provider<WorkspaceRepository>((ref) {
   final client = ref.watch(supabaseProvider);
-  return client == null
-      ? DemoWorkspaceRepository(ref.watch(preferencesProvider))
-      : SupabaseWorkspaceRepository(client);
+  if (client == null) return DemoWorkspaceRepository(ref.watch(preferencesProvider));
+  final remote = SupabaseWorkspaceRepository(client);
+  final userId = ref.watch(sessionProvider.select((session) => session.value?.id));
+  if (userId == null) return remote;
+  return OfflineWorkspaceRepository(remote, ref.watch(preferencesProvider), userId);
 });
+
+/// Whether the app is showing a saved copy, and what is waiting to sync.
+final syncStatusProvider = NotifierProvider<SyncStatusController, SyncStatus>(SyncStatusController.new);
+
+class SyncStatusController extends Notifier<SyncStatus> {
+  Timer? _retry;
+
+  @override
+  SyncStatus build() {
+    final repository = ref.watch(workspaceRepositoryProvider);
+    ref.onDispose(() => _retry?.cancel());
+    if (repository is! OfflineWorkspaceRepository) return const SyncStatus();
+    void update() {
+      state = repository.status.value;
+      _scheduleRetry();
+    }
+    repository.status.addListener(update);
+    ref.onDispose(() => repository.status.removeListener(update));
+    return repository.status.value;
+  }
+
+  /// While offline or with changes waiting, try the server again every 20 seconds.
+  void _scheduleRetry() {
+    final waiting = state.offline || state.pending > 0;
+    if (!waiting) {
+      _retry?.cancel();
+      _retry = null;
+    } else {
+      _retry ??= Timer.periodic(const Duration(seconds: 20), (_) {
+        unawaited(ref.read(workspaceProvider.notifier).refresh());
+      });
+    }
+  }
+
+  /// Tries the server now instead of waiting for the next automatic retry.
+  Future<void> retry() {
+    final repository = ref.read(workspaceRepositoryProvider);
+    if (repository is OfflineWorkspaceRepository) repository.retryNow();
+    return ref.read(workspaceProvider.notifier).refresh();
+  }
+
+  /// Marks the one-time sync report as shown.
+  void acknowledge() {
+    final repository = ref.read(workspaceRepositoryProvider);
+    if (repository is OfflineWorkspaceRepository) repository.acknowledge();
+  }
+}
 
 /// A task's history. Reloads whenever the workspace changes.
 final taskActivityProvider = FutureProvider.autoDispose.family<List<ActivityEntry>, String>((ref, taskId) async {

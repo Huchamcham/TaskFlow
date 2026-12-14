@@ -7,19 +7,34 @@ import 'demo_seed.dart';
 import 'workspace.dart';
 import 'workspace_repository.dart';
 
+/// Keeps a whole workspace as JSON on the device and applies changes to it locally.
+/// Demo mode uses it with sample data; offline mode uses it over a saved copy of the
+/// signed-in person's workspace.
 class DemoWorkspaceRepository implements WorkspaceRepository {
-  DemoWorkspaceRepository(this._preferences)
-    : _seed = jsonEncode(demoSeed(DateTime.now()));
+  DemoWorkspaceRepository(this._preferences, {this.key = storageKey, this.actorId = demoUserId, bool seeded = true})
+    : _seed = seeded ? jsonEncode(demoSeed(DateTime.now())) : null;
 
   static const storageKey = 'taskflow.demo.workspace.v2';
   final DevicePreferences _preferences;
-  final String _seed;
+  final String key;
+  final String actorId;
+  final String? _seed;
   int _sequence = 0;
 
   Future<Json> _load() async {
-    final saved = await _preferences.read(storageKey);
-    return jsonDecode(saved ?? _seed) as Json;
+    final saved = await _preferences.read(key) ?? _seed;
+    if (saved == null) throw const WorkspaceException('This workspace has not been saved on this phone yet.');
+    return jsonDecode(saved) as Json;
   }
+
+  /// Replaces the saved workspace, such as with a fresh copy from the server.
+  Future<void> save(Json snapshot) => _preferences.write(key, jsonEncode(snapshot));
+
+  /// The saved workspace as JSON.
+  Future<Json> snapshot() => _load();
+
+  /// Whether a saved workspace exists.
+  Future<bool> hasSaved() async => await _preferences.read(key) != null || _seed != null;
 
   @override
   Future<Workspace> fetch() async => Workspace.fromJson(await _load());
@@ -63,7 +78,7 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
 
   @override
   Future<String?> mutate(Operation operation, Json p) async {
-    final data = _DemoData(await _load());
+    final data = _DemoData(await _load(), actorId);
     final id = 'local-${DateTime.now().microsecondsSinceEpoch}-${_sequence++}';
     final result = switch (operation) {
       Operation.createProject => data.createProject(id, p),
@@ -113,15 +128,18 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
       Operation.submitTask => data.submitTask(p),
       Operation.reviewTask => data.reviewTask(p),
     };
-    await _preferences.write(storageKey, jsonEncode(data.json));
+    await _preferences.write(key, jsonEncode(data.json));
     return result;
   }
 }
 
 class _DemoData {
-  _DemoData(this.json);
+  _DemoData(this.json, this.actor);
 
   final Json json;
+
+  /// The person making the changes: the demo user, or the signed-in person while offline.
+  final String actor;
 
   // Workspaces saved by older versions have no company tables yet.
   List<Json> _rows(String table) => ((json[table] ??= <dynamic>[]) as List<dynamic>).cast<Json>();
@@ -145,12 +163,12 @@ class _DemoData {
       'id': id,
       'name': p['p_name'],
       'description': p['p_description'],
-      'owner_id': demoUserId,
+      'owner_id': actor,
       'is_archived': false,
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
     _rows('project_members').add({
-      'project_id': id, 'user_id': demoUserId, 'role': 'owner',
+      'project_id': id, 'user_id': actor, 'role': 'owner',
     });
     for (final (index, label) in ['To Do', 'In Progress', 'Done'].indexed) {
       addSection('$id-section-$index', {'p_project_id': id, 'p_name': label});
@@ -272,7 +290,7 @@ class _DemoData {
       }
       task['assigned_by'] = assignee == null
           ? null
-          : assignee != task['assignee_id'] ? demoUserId : task['assigned_by'];
+          : assignee != task['assignee_id'] ? actor : task['assigned_by'];
     }
     final status = patch['status'];
     if (status == 'in_review' && task['status'] != 'in_review') {
@@ -281,8 +299,8 @@ class _DemoData {
     final reviewed = task['assignee_id'] != null && task['assigned_by'] != null &&
         task['assignee_id'] != task['assigned_by'];
     if (status == 'done' && task['status'] != 'done' && reviewed &&
-        task['assigned_by'] != demoUserId && !_isOwner(projectId)) {
-      throw WorkspaceException(task['assignee_id'] == demoUserId
+        task['assigned_by'] != actor && !_isOwner(projectId)) {
+      throw WorkspaceException(task['assignee_id'] == actor
           ? 'Submit this task for review instead.'
           : 'Only the person who assigned this task can approve it.');
     }
@@ -359,7 +377,7 @@ class _DemoData {
     _rows('comments').add({
       'id': id,
       'task_id': taskId,
-      'author_id': demoUserId,
+      'author_id': actor,
       'body': p['p_body'],
       'mention_ids': p['p_mention_ids'] ?? const <String>[],
       'created_at': DateTime.now().toUtc().toIso8601String(),
@@ -380,7 +398,7 @@ class _DemoData {
 
   Json _ownComment(String id) {
     final comment = _byId('comments', id);
-    if (comment['author_id'] != demoUserId) {
+    if (comment['author_id'] != actor) {
       throw const WorkspaceException('Only the author can change this comment.');
     }
     return comment;
@@ -408,7 +426,7 @@ class _DemoData {
   String? removeMember(Json p) {
     final projectId = p['p_project_id'];
     final userId = p['p_user_id'];
-    if (userId == demoUserId) {
+    if (userId == actor) {
       throw const WorkspaceException('The project owner must stay in the project.');
     }
     _rows('project_members').removeWhere((row) =>
@@ -426,7 +444,7 @@ class _DemoData {
   }
 
   String? updateProfile(Json p) {
-    _byId('profiles', demoUserId).addAll({
+    _byId('profiles', actor).addAll({
       'full_name': p['p_name'],
       'avatar_url': p['p_avatar_url'],
     });
@@ -441,7 +459,7 @@ class _DemoData {
   // Companies ---------------------------------------------------------------
 
   CompanyRole? _role(String companyId) => _rows('company_members')
-      .where((row) => row['company_id'] == companyId && row['user_id'] == demoUserId)
+      .where((row) => row['company_id'] == companyId && row['user_id'] == actor)
       .map((row) => CompanyRole.fromKey(row['role'] as String?))
       .firstOrNull;
 
@@ -463,10 +481,10 @@ class _DemoData {
     _rows('companies').add({
       'id': id,
       'name': p['p_name'],
-      'owner_id': demoUserId,
+      'owner_id': actor,
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
-    _rows('company_members').add({'company_id': id, 'user_id': demoUserId, 'role': 'owner', 'job_title': ''});
+    _rows('company_members').add({'company_id': id, 'user_id': actor, 'role': 'owner', 'job_title': ''});
     return id;
   }
 
@@ -598,7 +616,7 @@ class _DemoData {
     }
     final companyId = link['company_id'] as String;
     if (_role(companyId) == null) {
-      _rows('company_members').add({'company_id': companyId, 'user_id': demoUserId, 'role': link['role'], 'job_title': ''});
+      _rows('company_members').add({'company_id': companyId, 'user_id': actor, 'role': link['role'], 'job_title': ''});
       link['uses'] = ((link['uses'] as num?) ?? 0) + 1;
     }
     return companyId;
@@ -617,7 +635,7 @@ class _DemoData {
     final member = _companyMember(companyId, userId);
     final caller = _role(companyId);
     final target = CompanyRole.fromKey(member['role'] as String?);
-    final self = userId == demoUserId;
+    final self = userId == actor;
     if (!self && (caller == CompanyRole.member || (caller == CompanyRole.admin && target != CompanyRole.member))) {
       throw const WorkspaceException('Company role does not allow this action.');
     }
@@ -640,7 +658,7 @@ class _DemoData {
     if (target == CompanyRole.owner) {
       throw const WorkspaceException('The company owner must stay in the company.');
     }
-    if (userId != demoUserId &&
+    if (userId != actor &&
         !(caller == CompanyRole.owner || (caller == CompanyRole.admin && target == CompanyRole.member))) {
       throw const WorkspaceException('Company role does not allow this action.');
     }
@@ -656,7 +674,7 @@ class _DemoData {
   String? setProjectCompany(Json p) {
     final project = _byId('projects', p['p_project_id'] as String);
     final companyId = p['p_company_id'] as String?;
-    if (project['owner_id'] != demoUserId) {
+    if (project['owner_id'] != actor) {
       throw const WorkspaceException('Only the project owner can change this.');
     }
     if (companyId != null && _role(companyId) == null) {
@@ -752,7 +770,7 @@ class _DemoData {
   void _log(String taskId, String kind, [Json detail = const {}]) {
     _rows('task_activity').add({
       'task_id': taskId,
-      'actor_id': demoUserId,
+      'actor_id': actor,
       'kind': kind,
       'detail': detail,
       'created_at': DateTime.now().toUtc().toIso8601String(),
@@ -801,10 +819,10 @@ class _DemoData {
     return inCompany ? 'member' : null;
   }
 
-  bool _isOwner(String projectId) => _byId('projects', projectId)['owner_id'] == demoUserId;
+  bool _isOwner(String projectId) => _byId('projects', projectId)['owner_id'] == actor;
 
   void _requireEdit(String projectId) {
-    final role = _roleOf(projectId, demoUserId);
+    final role = _roleOf(projectId, actor);
     if (role == null) throw const WorkspaceException('Project access required.');
     if (role == 'viewer') throw const WorkspaceException('Viewers can comment but not change tasks.');
   }
@@ -832,7 +850,7 @@ class _DemoData {
   String addFile(String id, Json p) {
     final task = _byId('tasks', p['p_task_id'] as String);
     _requireEdit(task['project_id'] as String);
-    if (p['p_kind'] == 'submission' && task['assignee_id'] != demoUserId) {
+    if (p['p_kind'] == 'submission' && task['assignee_id'] != actor) {
       throw const WorkspaceException('Only the assignee can submit completed work.');
     }
     _rows('task_files').add({
@@ -844,7 +862,7 @@ class _DemoData {
       'path': p['p_path'],
       'size_bytes': p['p_size'],
       'mime_type': p['p_mime'],
-      'uploaded_by': demoUserId,
+      'uploaded_by': actor,
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
     _log(task['id'] as String, 'file_added', {'name': p['p_name'], 'kind': p['p_kind']});
@@ -860,7 +878,7 @@ class _DemoData {
 
   String? submitTask(Json p) {
     final task = _byId('tasks', p['p_id'] as String);
-    if (task['assignee_id'] != demoUserId) throw const WorkspaceException('Only the assignee can submit this task.');
+    if (task['assignee_id'] != actor) throw const WorkspaceException('Only the assignee can submit this task.');
     if (task['status'] == 'in_review' || task['status'] == 'done') {
       throw const WorkspaceException('This task is already submitted.');
     }
@@ -877,7 +895,7 @@ class _DemoData {
 
   String? reviewTask(Json p) {
     final task = _byId('tasks', p['p_id'] as String);
-    if (task['assigned_by'] != demoUserId && !_isOwner(task['project_id'] as String)) {
+    if (task['assigned_by'] != actor && !_isOwner(task['project_id'] as String)) {
       throw const WorkspaceException('Only the person who assigned this task can review it.');
     }
     if (task['status'] != 'in_review') throw const WorkspaceException('This task is not waiting for review.');

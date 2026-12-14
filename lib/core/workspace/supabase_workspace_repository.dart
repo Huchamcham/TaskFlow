@@ -3,21 +3,34 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'offline_workspace_repository.dart';
 import 'workspace.dart';
 import 'workspace_repository.dart';
 
-class SupabaseWorkspaceRepository implements WorkspaceRepository {
+class SupabaseWorkspaceRepository implements RemoteWorkspaceRepository {
   const SupabaseWorkspaceRepository(this._client);
 
   final SupabaseClient _client;
 
   @override
-  Future<Workspace> fetch() async {
-    final snapshot = await _client.rpc('tf_workspace').timeout(
-      const Duration(seconds: 20),
-    );
-    return Workspace.fromJson(snapshot as Json);
+  Future<Workspace> fetch() async => Workspace.fromJson(await fetchSnapshot());
+
+  /// The workspace as the server sends it, so it can be saved for offline use.
+  @override
+  Future<Json> fetchSnapshot() async {
+    try {
+      final snapshot = await _client.rpc('tf_workspace').timeout(const Duration(seconds: 20));
+      return snapshot as Json;
+    } on PostgrestException {
+      rethrow;
+    } catch (error) {
+      throw _offline(error);
+    }
   }
+
+  /// Anything other than an answer from the database means the server was not reached.
+  static Object _offline(Object error) =>
+      error is WorkspaceException || error is AuthException ? error : const OfflineException();
 
   @override
   Future<String?> mutate(Operation operation, Json parameters) async {
@@ -45,6 +58,8 @@ class SupabaseWorkspaceRepository implements WorkspaceRepository {
         '22023' || '23514' || '23503' => 'Check the information you entered and try again.',
         _ => 'Could not save the change. Refresh the workspace and try again.',
       });
+    } catch (error) {
+      throw _offline(error);
     }
   }
 
