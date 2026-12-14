@@ -23,6 +23,8 @@ export interface AssistantRequest {
   projectId?: string;
   taskId?: string;
   today: string; // YYYY-MM-DD in the person's own time zone
+  /** The app can show the reply as it is written. */
+  stream?: boolean;
 }
 
 export type Proposal =
@@ -358,5 +360,53 @@ export function readRequest(body: unknown): AssistantRequest | null {
     projectId: typeof b.projectId === "string" ? b.projectId : undefined,
     taskId: typeof b.taskId === "string" ? b.taskId : undefined,
     today: str(b.today),
+    stream: b.stream === true,
   };
+}
+
+/**
+ * Pulls the "reply" text out of the model's JSON answer while it is still arriving, so it
+ * can be shown as it is written. Feed it each new piece; it returns the newly readable text.
+ */
+export class ReplyExtractor {
+  private buffer = "";
+  private position = -1;
+  private finished = false;
+
+  feed(piece: string): string {
+    this.buffer += piece;
+    if (this.finished) return "";
+    if (this.position < 0) {
+      const start = /"reply"\s*:\s*"/.exec(this.buffer);
+      if (!start) return "";
+      this.position = start.index + start[0].length;
+    }
+    let text = "";
+    let i = this.position;
+    while (i < this.buffer.length) {
+      const char = this.buffer[i];
+      if (char === '"') {
+        this.finished = true;
+        i++;
+        break;
+      }
+      if (char === "\\") {
+        if (i + 1 >= this.buffer.length) break;
+        const escaped = this.buffer[i + 1];
+        if (escaped === "u") {
+          if (i + 6 > this.buffer.length) break;
+          text += String.fromCharCode(parseInt(this.buffer.slice(i + 2, i + 6), 16));
+          i += 6;
+          continue;
+        }
+        text += ({ n: "\n", t: "\t", r: "\r", b: "\b", f: "\f" } as Record<string, string>)[escaped] ?? escaped;
+        i += 2;
+        continue;
+      }
+      text += char;
+      i++;
+    }
+    this.position = i;
+    return text;
+  }
 }

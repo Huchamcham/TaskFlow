@@ -14,7 +14,7 @@
 // and the app only applies them when the person taps to confirm.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { buildMessages, parseOutput, readRequest, type Snapshot, validateProposals } from "./logic.ts";
+import { buildMessages, parseOutput, readRequest, ReplyExtractor, type Snapshot, validateProposals } from "./logic.ts";
 import { askModel, RateLimited } from "./model.ts";
 
 const BASE_URL = (Deno.env.get("AI_BASE_URL") ?? "https://generativelanguage.googleapis.com/v1beta/openai")
@@ -64,26 +64,71 @@ Deno.serve(async (req) => {
   }
   if (snapshot.error) return json({ error: "Could not read your workspace." }, 500);
 
-  try {
-    const key = Deno.env.get("AI_API_KEY");
-    if (!key) throw new Error("AI_API_KEY is not set");
-    const content = await askModel(buildMessages(snapshot.data as Snapshot, user.id, request), {
-      ...MODEL_SETTINGS,
-      key,
-      // Quick questions need little thinking; summaries and subtask ideas get a bit more.
-      reasoningEffort: request.mode === "chat" ? "minimal" : "low",
-    });
+  const key = Deno.env.get("AI_API_KEY");
+  if (!key) {
+    console.error("AI_API_KEY is not set");
+    return json({ error: "The assistant is unavailable right now. Try again in a minute." }, 502);
+  }
+  const messages = buildMessages(snapshot.data as Snapshot, user.id, request);
+  const settings = {
+    ...MODEL_SETTINGS,
+    key,
+    // Quick questions need little thinking; summaries and subtask ideas get a bit more.
+    reasoningEffort: request.mode === "chat" ? "minimal" as const : "low" as const,
+  };
+  const finish = (content: string) => {
     const { reply, proposals } = parseOutput(content);
-    return json({
+    return {
       reply: reply || "I couldn't come up with an answer. Try asking another way.",
       proposals: validateProposals(proposals, snapshot.data as Snapshot, user.id),
       remaining: spent.data,
-    });
-  } catch (error) {
-    if (error instanceof RateLimited) {
-      return json({ error: "The assistant is busy. Wait a minute and try again." }, 503);
-    }
+    };
+  };
+  const failure = (error: unknown) => {
+    if (error instanceof RateLimited) return "The assistant is busy. Wait a minute and try again.";
     console.error(error);
-    return json({ error: "The assistant is unavailable right now. Try again in a minute." }, 502);
+    return "The assistant is unavailable right now. Try again in a minute.";
+  };
+
+  if (request.stream) {
+    // Server-sent events: the reply text as it is written, then the checked result.
+    //   {"type":"text","text":"<reply so far>"}  {"type":"restart"}
+    //   {"type":"done","reply":…,"proposals":[…],"remaining":n}  {"type":"error","error":"…"}
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: unknown) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        let extractor = new ReplyExtractor();
+        let shown = "";
+        try {
+          const content = await askModel(messages, settings, {
+            onPiece: (piece) => {
+              const added = extractor.feed(piece);
+              if (!added) return;
+              shown += added;
+              send({ type: "text", text: shown });
+            },
+            onRestart: () => {
+              extractor = new ReplyExtractor();
+              shown = "";
+              send({ type: "restart" });
+            },
+          });
+          send({ type: "done", ...finish(content) });
+        } catch (error) {
+          send({ type: "error", error: failure(error) });
+        }
+        controller.close();
+      },
+    });
+    return new Response(body, {
+      headers: { ...cors, "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
+    });
+  }
+
+  try {
+    return json(finish(await askModel(messages, settings)));
+  } catch (error) {
+    return json({ error: failure(error) }, error instanceof RateLimited ? 503 : 502);
   }
 });

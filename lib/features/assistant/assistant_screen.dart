@@ -81,6 +81,14 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the reply in view as it is written, unless the person scrolled up to read.
+    ref.listen(assistantProvider.select((state) => state.partial), (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        final position = _scroll.position;
+        if (position.maxScrollExtent - position.pixels < 160) _scroll.jumpTo(position.maxScrollExtent);
+      });
+    });
     final state = ref.watch(assistantProvider);
     final workspace = ref.watch(workspaceProvider).asData?.value;
     final theme = Theme.of(context);
@@ -116,7 +124,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               itemCount: state.messages.length + (state.sending ? 1 : 0),
               itemBuilder: (context, index) {
-                if (index == state.messages.length) return const _Thinking();
+                if (index == state.messages.length) {
+                  // The reply as it is being written, or "Thinking…" until the first words arrive.
+                  return state.partial.isEmpty
+                      ? const _Thinking()
+                      : _Bubble(
+                          message: AssistantMessage(fromUser: false, text: state.partial),
+                          workspace: workspace,
+                          busy: (_) => false,
+                          onApply: (_) {},
+                          onDismiss: (_) {},
+                        );
+                }
                 final message = state.messages[index];
                 return _Bubble(
                   message: message,

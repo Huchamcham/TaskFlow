@@ -81,7 +81,7 @@ abstract interface class WorkspaceRepository {
   Future<void> removeAvatar(String url);
 
   /// Sends one request to the AI assistant and returns its JSON answer.
-  Future<Json> askAssistant(Json request);
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText});
 }
 
 class WorkspaceException implements Exception {

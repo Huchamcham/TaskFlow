@@ -112,7 +112,8 @@ class _RejectingMove implements WorkspaceRepository {
   Future<void> removeStoredFile(String path) => _inner.removeStoredFile(path);
 
   @override
-  Future<Json> askAssistant(Json request) => _inner.askAssistant(request);
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText}) =>
+      _inner.askAssistant(request, onText: onText);
 
   @override
   Future<String?> mutate(Operation operation, Json parameters) {

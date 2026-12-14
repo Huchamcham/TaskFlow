@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -141,13 +142,16 @@ class SupabaseWorkspaceRepository implements RemoteWorkspaceRepository {
   }
 
   @override
-  Future<Json> askAssistant(Json request) async {
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText}) async {
     try {
       final response = await _client.functions
-          .invoke('assistant', body: request)
+          .invoke('assistant', body: {...request, if (onText != null) 'stream': true})
           // Leaves room for the server to retry a busy model and try its fallback.
           .timeout(const Duration(seconds: 100));
-      return (response.data as Map).cast<String, dynamic>();
+      final data = response.data;
+      // A streamed answer arrives as server-sent events; older servers send one JSON reply.
+      if (data is Stream<List<int>>) return await _readAnswer(data, onText);
+      return (data as Map).cast<String, dynamic>();
     } on FunctionException catch (error) {
       final details = error.details;
       final message = details is Map ? details['error'] as String? : null;
@@ -159,6 +163,40 @@ class SupabaseWorkspaceRepository implements RemoteWorkspaceRepository {
     } on TimeoutException {
       throw const WorkspaceException('The assistant took too long to answer. Try again.');
     }
+  }
+
+  /// Reads the assistant's events: the reply so far, a restart, then the final answer or an error.
+  static Future<Json> _readAnswer(Stream<List<int>> bytes, void Function(String replySoFar)? onText) async {
+    var pending = '';
+    await for (final chunk in bytes.transform(utf8.decoder).timeout(const Duration(seconds: 100))) {
+      pending += chunk;
+      int end;
+      while ((end = pending.indexOf('\n\n')) >= 0) {
+        final block = pending.substring(0, end);
+        pending = pending.substring(end + 2);
+        for (final line in const LineSplitter().convert(block)) {
+          if (!line.startsWith('data:')) continue;
+          final Object? event;
+          try {
+            event = jsonDecode(line.substring(5).trim());
+          } on FormatException {
+            continue;
+          }
+          if (event is! Map) continue;
+          switch (event['type']) {
+            case 'text':
+              onText?.call(event['text'] as String? ?? '');
+            case 'restart':
+              onText?.call('');
+            case 'done':
+              return event.cast<String, dynamic>();
+            case 'error':
+              throw WorkspaceException(event['error'] as String? ?? 'The assistant is unavailable right now.');
+          }
+        }
+      }
+    }
+    throw const WorkspaceException('The answer was cut off. Try again.');
   }
 
   @override

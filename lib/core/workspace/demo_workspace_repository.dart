@@ -63,7 +63,7 @@ class DemoWorkspaceRepository implements WorkspaceRepository {
   Future<void> removeAvatar(String url) async {}
 
   @override
-  Future<Json> askAssistant(Json request) async => throw const WorkspaceException(
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText}) async => throw const WorkspaceException(
     'The assistant works once TaskFlow is connected to Supabase. Demo mode has no server to run it.',
   );
 

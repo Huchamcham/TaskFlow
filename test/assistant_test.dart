@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -24,9 +25,17 @@ class _ScriptedAssistant implements WorkspaceRepository {
   final Json answer;
   final requests = <Json>[];
 
+  /// When set, the reply is "written" in these steps, waiting for [gate] before finishing.
+  List<String> steps = const [];
+  Future<void>? gate;
+
   @override
-  Future<Json> askAssistant(Json request) async {
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText}) async {
     requests.add(request);
+    for (final step in steps) {
+      onText?.call(step);
+    }
+    await gate;
     return answer;
   }
 
@@ -98,6 +107,36 @@ void main() {
     expect(task.priority, Priority.high);
     expect(task.description, 'Two quotes first');
     expect(container.read(assistantProvider).messages.last.applied, {0});
+  });
+
+  test('the reply shows while it is being written, then becomes a message', () async {
+    final preferences = MemoryPreferences();
+    final scripted = _ScriptedAssistant(DemoWorkspaceRepository(preferences), {'reply': 'Two tasks are overdue.', 'proposals': []});
+    final finish = Completer<void>();
+    scripted
+      ..steps = ['Two', 'Two tasks', 'Two tasks are']
+      ..gate = finish.future;
+    final container = ProviderContainer(overrides: [
+      preferencesProvider.overrideWithValue(preferences),
+      workspaceRepositoryProvider.overrideWithValue(scripted),
+    ]);
+    addTearDown(container.dispose);
+    container.listen(assistantProvider, (_, _) {});
+    await container.read(sessionProvider.future);
+    final assistant = container.read(assistantProvider.notifier);
+
+    final sending = assistant.send('What is overdue?');
+    await Future<void>.delayed(Duration.zero);
+    var state = container.read(assistantProvider);
+    expect(state.sending, isTrue);
+    expect(state.partial, 'Two tasks are');
+    expect(state.messages, hasLength(1), reason: 'the reply is not a message until it is finished');
+
+    finish.complete();
+    await sending;
+    state = container.read(assistantProvider);
+    expect(state.partial, isEmpty);
+    expect(state.messages.last.text, 'Two tasks are overdue.');
   });
 
   test('the conversation is sent with each question', () async {

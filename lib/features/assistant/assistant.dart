@@ -71,19 +71,24 @@ class AssistantMessage {
 }
 
 class AssistantState {
-  const AssistantState({this.messages = const [], this.sending = false, this.remaining});
+  const AssistantState({this.messages = const [], this.sending = false, this.remaining, this.partial = ''});
 
   final List<AssistantMessage> messages;
   final bool sending;
 
+  /// The reply so far while it is being written.
+  final String partial;
+
   /// Messages left today, once the server has said.
   final int? remaining;
 
-  AssistantState copyWith({List<AssistantMessage>? messages, bool? sending, int? remaining}) => AssistantState(
-    messages: messages ?? this.messages,
-    sending: sending ?? this.sending,
-    remaining: remaining ?? this.remaining,
-  );
+  AssistantState copyWith({List<AssistantMessage>? messages, bool? sending, int? remaining, String? partial}) =>
+      AssistantState(
+        messages: messages ?? this.messages,
+        sending: sending ?? this.sending,
+        remaining: remaining ?? this.remaining,
+        partial: partial ?? this.partial,
+      );
 }
 
 /// The conversation lasts for the session and is cleared when the account changes.
@@ -128,17 +133,24 @@ class AssistantController extends Notifier<AssistantState> {
     if (state.sending) return;
     state = state.copyWith(
       sending: true,
+      partial: '',
       messages: [...state.messages, AssistantMessage(fromUser: true, text: shown)],
     );
     try {
-      final answer = await ref.read(workspaceRepositoryProvider).askAssistant({...request, 'today': _today});
+      final answer = await ref.read(workspaceRepositoryProvider).askAssistant(
+        {...request, 'today': _today},
+        // Shows the reply as it is written.
+        onText: (replySoFar) {
+          if (state.sending) state = state.copyWith(partial: replySoFar);
+        },
+      );
       _remember(answer);
-      state = state.copyWith(sending: false, messages: [
+      state = state.copyWith(sending: false, partial: '', messages: [
         ...state.messages,
         AssistantMessage(fromUser: false, text: answer['reply'] as String? ?? '', proposals: _proposals(answer)),
       ]);
     } catch (error) {
-      state = state.copyWith(sending: false, messages: [
+      state = state.copyWith(sending: false, partial: '', messages: [
         ...state.messages,
         AssistantMessage(
           fromUser: false,

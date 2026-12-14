@@ -183,5 +183,5 @@ class _FakeServer implements RemoteWorkspaceRepository {
   @override
   Future<void> removeAvatar(String url) async {}
   @override
-  Future<Json> askAssistant(Json request) async => {};
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText}) async => {};
 }

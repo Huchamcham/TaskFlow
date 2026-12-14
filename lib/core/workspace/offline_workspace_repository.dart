@@ -237,7 +237,8 @@ class OfflineWorkspaceRepository implements WorkspaceRepository {
   @override
   Future<void> removeAvatar(String url) => _remote.removeAvatar(url);
   @override
-  Future<Json> askAssistant(Json request) => _remote.askAssistant(request);
+  Future<Json> askAssistant(Json request, {void Function(String replySoFar)? onText}) =>
+      _remote.askAssistant(request, onText: onText);
 }
 
 class _Queue {

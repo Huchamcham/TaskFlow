@@ -1,5 +1,7 @@
 import { deepStrictEqual as assertEquals, ok as assert } from "node:assert";
-import { buildContext, buildMessages, parseOutput, readRequest, type Snapshot, validateProposals } from "./logic.ts";
+import {
+  buildContext, buildMessages, parseOutput, readRequest, ReplyExtractor, type Snapshot, validateProposals,
+} from "./logic.ts";
 
 const me = "u-me", sam = "u-sam", viewer = "u-view", outsider = "u-out";
 
@@ -153,4 +155,21 @@ Deno.test("conversation history is capped and a default question is added", () =
   assertEquals(messages.length, 11, "system prompt plus the last 10 messages");
   const breakdown = buildMessages(snapshot, me, { mode: "breakdown_task", messages: [], taskId: "t1", today: "2026-12-09" });
   assertEquals(breakdown.at(-1)?.content, "Suggest subtasks for this task.");
+});
+
+Deno.test("the reply is read out of the JSON answer while it streams in", () => {
+  const answer = '{"reply": "Line one\\nSays \\"hi\\" \\u00e9t\\u00e9.", "proposals": [{"type":"x"}]}';
+  // Split everywhere, including in the middle of escapes.
+  for (const size of [1, 2, 3, 7, answer.length]) {
+    const extractor = new ReplyExtractor();
+    let text = "";
+    for (let i = 0; i < answer.length; i += size) text += extractor.feed(answer.slice(i, i + size));
+    assertEquals(text, 'Line one\nSays "hi" été.');
+  }
+  assertEquals(new ReplyExtractor().feed('{"proposals": []}'), "", "no reply yet means nothing to show");
+});
+
+Deno.test("streaming requests are recognised", () => {
+  assertEquals(readRequest({ ...request, stream: true })?.stream, true);
+  assertEquals(readRequest(request)?.stream, false);
 });

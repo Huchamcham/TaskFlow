@@ -1,8 +1,30 @@
 import { deepStrictEqual as assertEquals, ok as assert, rejects } from "node:assert";
 import { askModel, ModelError, RateLimited } from "./model.ts";
 
+/** A streamed answer in OpenAI's server-sent event format, split into the given pieces. */
+function streamed(pieces: string[], { failAfter }: { failAfter?: number } = {}) {
+  const encoder = new TextEncoder();
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (failAfter !== undefined && sent === failAfter) {
+        controller.error(new Error("connection reset"));
+        return;
+      }
+      if (sent < pieces.length) {
+        const event = { choices: [{ delta: { content: pieces[sent++] } }] };
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      } else {
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      }
+    },
+  });
+  return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+}
+
 /** A fake provider that answers each call from a script, and records the models asked. */
-function provider(script: Array<number | string | Error>) {
+function provider(script: Array<number | string | Error | Response>) {
   const asked: string[] = [];
   const bodies: Record<string, unknown>[] = [];
   const fakeFetch = (async (_url: string, init: RequestInit) => {
@@ -11,6 +33,7 @@ function provider(script: Array<number | string | Error>) {
     bodies.push(body);
     const next = script.shift();
     if (next instanceof Error) throw next;
+    if (next instanceof Response) return next;
     if (typeof next === "number") return new Response("busy", { status: next });
     return new Response(JSON.stringify({ choices: [{ message: { content: next ?? "" } }] }), { status: 200 });
   }) as typeof fetch;
@@ -66,4 +89,28 @@ Deno.test("an empty answer counts as a failure and moves on", async () => {
 Deno.test("if everything fails, the last error is reported", async () => {
   const { settings } = provider([500, 500, 500]);
   await rejects(askModel([], settings), (error) => error instanceof ModelError && error.status === 500);
+});
+
+Deno.test("streamed answers are passed on piece by piece", async () => {
+  const { bodies, settings } = provider([streamed(['{"reply":"Hel', 'lo"', ',"proposals":[]}'])]);
+  const pieces: string[] = [];
+  const content = await askModel([], settings, { onPiece: (p) => pieces.push(p), onRestart: () => {} });
+  assertEquals(content, '{"reply":"Hello","proposals":[]}');
+  assertEquals(pieces, ['{"reply":"Hel', 'lo"', ',"proposals":[]}']);
+  assertEquals(bodies[0].stream, true);
+});
+
+Deno.test("a stream that breaks partway starts over, and the app is told to clear it", async () => {
+  const { asked, settings } = provider([
+    streamed(['{"reply":"Half'], { failAfter: 1 }),
+    streamed(['{"reply":"Whole answer"}']),
+  ]);
+  const events: string[] = [];
+  const content = await askModel([], settings, {
+    onPiece: (p) => events.push(`piece:${p}`),
+    onRestart: () => events.push("restart"),
+  });
+  assertEquals(content, '{"reply":"Whole answer"}');
+  assertEquals(events, ['piece:{"reply":"Half', "restart", 'piece:{"reply":"Whole answer"}']);
+  assertEquals(asked, ["main", "main"]);
 });
