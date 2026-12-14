@@ -94,6 +94,7 @@ class Project {
     this.companyId,
     this.branchId,
     this.departmentId,
+    this.dueDate,
   });
 
   factory Project.fromJson(Json json) => Project(
@@ -106,12 +107,14 @@ class Project {
     companyId: json['company_id'] as String?,
     branchId: json['branch_id'] as String?,
     departmentId: json['department_id'] as String?,
+    dueDate: parseDate(json['due_date'] as String?),
   );
 
   final String id;
   final String name;
   final String description;
   final String ownerId;
+  final DateTime? dueDate;
   final bool archived;
   final DateTime createdAt;
   final String? companyId;

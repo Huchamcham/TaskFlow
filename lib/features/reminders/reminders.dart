@@ -37,49 +37,127 @@ const maxReminders = 60;
 class PlannedReminder {
   const PlannedReminder({
     required this.id, required this.when, required this.title, required this.body,
-    required this.projectId, required this.taskId,
+    this.projectId, this.taskId,
   });
 
   final int id;
   final DateTime when;
   final String title;
   final String body;
-  final String projectId;
-  final String taskId;
+  final String? projectId;
+  final String? taskId;
 
-  /// Also records what was scheduled, so a changed task is rescheduled.
+  /// The screen a tap opens: the task, the project, or Insights for a summary.
+  String get route => switch ((projectId, taskId)) {
+    (final project?, final task?) => '/projects/${Uri.encodeComponent(project)}/tasks/${Uri.encodeComponent(task)}',
+    (final project?, null) => '/projects/${Uri.encodeComponent(project)}',
+    _ => '/insights',
+  };
+
+  /// Also records what was scheduled, so a changed reminder is rescheduled.
   String get payload => jsonEncode({
-    'project': projectId, 'task': taskId, 'at': when.toIso8601String(), 'title': title, 'body': body,
+    'route': route, 'project': projectId, 'task': taskId,
+    'at': when.toIso8601String(), 'title': title, 'body': body,
   });
 }
 
-/// Reminders for unfinished tasks assigned to [userId] that have a due date.
+/// Reminders for the person's tasks and projects:
+/// - unfinished tasks assigned to them, before and on the due date;
+/// - projects they can edit, before and on the due date, and the day after if tasks
+///   are still open;
+/// - with [overdueSummary], a morning summary of their projects with overdue tasks or
+///   past their due date.
 List<PlannedReminder> planReminders(
-  Workspace workspace, String userId, ReminderTiming timing, DateTime now,
+  Workspace workspace, String userId, ReminderTiming timing, DateTime now, {bool overdueSummary = false}
 ) {
-  if (timing == ReminderTiming.off) return const [];
   final planned = <PlannedReminder>[];
-  for (final task in workspace.tasks) {
-    final due = task.dueDate;
-    if (due == null || task.assigneeId != userId) continue;
-    if (task.status == TaskStatus.done || task.status == TaskStatus.inReview) continue;
-    final project = workspace.project(task.projectId)?.name ?? 'TaskFlow';
-    final day = DateTime(due.year, due.month, due.day, reminderHour);
-    void add(int kind, DateTime when, String title) {
-      if (!when.isAfter(now)) return;
-      planned.add(PlannedReminder(
-        id: reminderId(task.id, kind), when: when, title: title, body: project,
-        projectId: task.projectId, taskId: task.id,
+  void add(PlannedReminder reminder) {
+    if (reminder.when.isAfter(now)) planned.add(reminder);
+  }
+  DateTime at(DateTime day, [int offset = 0]) => DateTime(day.year, day.month, day.day + offset, reminderHour);
+  bool open(Task task) => task.status != TaskStatus.done;
+
+  if (timing != ReminderTiming.off) {
+    for (final task in workspace.tasks) {
+      final due = task.dueDate;
+      if (due == null || task.assigneeId != userId) continue;
+      if (task.status == TaskStatus.done || task.status == TaskStatus.inReview) continue;
+      final project = workspace.project(task.projectId)?.name ?? 'TaskFlow';
+      if (timing.remindsDayBefore) {
+        add(PlannedReminder(id: reminderId(task.id, 0), when: at(due, -1), title: 'Due tomorrow: ${task.title}',
+          body: project, projectId: task.projectId, taskId: task.id));
+      }
+      if (timing.remindsOnDay) {
+        add(PlannedReminder(id: reminderId(task.id, 1), when: at(due), title: 'Due today: ${task.title}',
+          body: project, projectId: task.projectId, taskId: task.id));
+      }
+    }
+  }
+
+  final editable = [
+    for (final project in workspace.projects)
+      if (!project.archived && workspace.canEdit(project.id, userId)) project,
+  ];
+  final mainTasks = [for (final task in workspace.tasks) if (task.parentId == null) task];
+
+  if (timing != ReminderTiming.off) {
+    for (final project in editable) {
+      final due = project.dueDate;
+      if (due == null) continue;
+      final remaining = mainTasks.where((task) => task.projectId == project.id && open(task)).length;
+      if (remaining == 0) continue;
+      final left = '$remaining ${remaining == 1 ? 'task' : 'tasks'} still open';
+      if (timing.remindsDayBefore) {
+        add(PlannedReminder(id: reminderId('project:${project.id}', 0), when: at(due, -1),
+          title: 'Project due tomorrow: ${project.name}', body: left, projectId: project.id));
+      }
+      if (timing.remindsOnDay) {
+        add(PlannedReminder(id: reminderId('project:${project.id}', 1), when: at(due),
+          title: 'Project due today: ${project.name}', body: left, projectId: project.id));
+      }
+      add(PlannedReminder(id: reminderId('project-overdue:${project.id}', 0), when: at(due, 1),
+        title: 'Project overdue: ${project.name}', body: '$left after the due date', projectId: project.id));
+    }
+  }
+
+  if (overdueSummary) {
+    // One summary each morning for the next week, from what is known now. It is
+    // recalculated whenever the workspace changes.
+    final today = DateTime(now.year, now.month, now.day);
+    for (var offset = 0; offset < summaryDays; offset++) {
+      final day = DateTime(today.year, today.month, today.day + offset);
+      // Each project with overdue tasks, or past its own due date with tasks still open.
+      final notes = <(Project, int, String)>[];
+      for (final project in editable) {
+        final tasks = [for (final task in mainTasks) if (task.projectId == project.id && open(task)) task];
+        final late = tasks.where((task) => task.dueDate != null && task.dueDate!.isBefore(day)).length;
+        final projectLate = project.dueDate != null && project.dueDate!.isBefore(day) && tasks.isNotEmpty;
+        if (late > 0) {
+          notes.add((project, late, '${project.name}: $late overdue'));
+        } else if (projectLate) {
+          notes.add((project, 0, '${project.name}: past its due date'));
+        }
+      }
+      if (notes.isEmpty) continue;
+      notes.sort((a, b) => b.$2.compareTo(a.$2));
+      final title = notes.length == 1
+          ? 'Overdue work in ${notes.single.$1.name}'
+          : 'Overdue work in ${notes.length} projects';
+      final body = notes.take(4).map((note) => note.$3).join(' · ');
+      add(PlannedReminder(
+        id: reminderId('summary:${dateKey(day)}', 0), when: at(day), title: title,
+        body: notes.length > 4 ? '$body · and more' : body,
+        projectId: notes.length == 1 ? notes.single.$1.id : null,
       ));
     }
-    if (timing.remindsDayBefore) {
-      add(0, DateTime(due.year, due.month, due.day - 1, reminderHour), 'Due tomorrow: ${task.title}');
-    }
-    if (timing.remindsOnDay) add(1, day, 'Due today: ${task.title}');
   }
+
   planned.sort((a, b) => a.when.compareTo(b.when));
   return planned.take(maxReminders).toList();
 }
+
+/// How many mornings ahead the overdue summary is scheduled.
+const summaryDays = 7;
 
 /// A stable notification id for a task's reminder, within Android's 32-bit range.
 int reminderId(String taskId, int kind) {
@@ -126,6 +204,27 @@ class NoReminders implements ReminderPlatform {
 
 final reminderPlatformProvider = Provider<ReminderPlatform>((ref) => const NoReminders());
 
+const overdueSummaryPreferenceKey = 'taskflow.reminders.overdue.v1';
+
+/// Whether the morning summary of projects with overdue tasks is on (it is by default).
+final overdueSummaryProvider = AsyncNotifierProvider<OverdueSummaryController, bool>(OverdueSummaryController.new);
+
+class OverdueSummaryController extends AsyncNotifier<bool> {
+  @override
+  Future<bool> build() async {
+    try {
+      return await ref.watch(preferencesProvider).read(overdueSummaryPreferenceKey) != 'off';
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> select(bool on) async {
+    state = AsyncData(on);
+    await ref.read(preferencesProvider).write(overdueSummaryPreferenceKey, on ? 'on' : 'off');
+  }
+}
+
 final reminderTimingProvider = AsyncNotifierProvider<ReminderTimingController, ReminderTiming>(
   ReminderTimingController.new,
 );
@@ -151,7 +250,8 @@ final reminderSyncProvider = Provider<ReminderSync>((ref) {
   final sync = ReminderSync(ref.watch(reminderPlatformProvider));
   void update() {
     final timing = ref.read(reminderTimingProvider).value;
-    if (timing == null) return;
+    final summary = ref.read(overdueSummaryProvider).value;
+    if (timing == null || summary == null) return;
     final userId = ref.read(sessionProvider).value?.id;
     if (userId == null) {
       unawaited(sync.apply(const []));
@@ -159,11 +259,12 @@ final reminderSyncProvider = Provider<ReminderSync>((ref) {
     }
     final workspace = ref.read(workspaceProvider).value;
     if (workspace == null) return;
-    unawaited(sync.apply(planReminders(workspace, userId, timing, DateTime.now())));
+    unawaited(sync.apply(planReminders(workspace, userId, timing, DateTime.now(), overdueSummary: summary)));
   }
   ref.listen(sessionProvider, (_, _) => update());
   ref.listen(workspaceProvider, (_, _) => update());
   ref.listen(reminderTimingProvider, (_, _) => update());
+  ref.listen(overdueSummaryProvider, (_, _) => update());
   update();
   return sync;
 });
@@ -211,11 +312,13 @@ class ReminderSync {
   }
 }
 
-/// The task screen a reminder opens, or null for an unknown payload.
+/// The screen a reminder opens, or null for an unknown payload.
 String? reminderLocation(String payload) {
   try {
     final data = jsonDecode(payload);
     if (data is! Map) return null;
+    final route = data['route'];
+    if (route is String && route.startsWith('/')) return route;
     final project = data['project'], task = data['task'];
     if (project is! String || task is! String) return null;
     return '/projects/${Uri.encodeComponent(project)}/tasks/${Uri.encodeComponent(task)}';

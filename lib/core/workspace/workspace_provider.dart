@@ -197,6 +197,12 @@ class WorkspaceController extends AsyncNotifier<Workspace> {
     },
   });
 
+  /// Sets or clears a project's due date.
+  Future<void> setProjectDueDate(String id, DateTime? due) => _mutate(Operation.updateProject, {
+    'p_id': id,
+    'p_patch': {'due_date': due == null ? null : dateKey(due)},
+  });
+
   Future<void> deleteProject(String id) => _mutate(Operation.deleteProject, {'p_id': id});
 
   Future<void> addSection(String projectId, String name) => _mutate(

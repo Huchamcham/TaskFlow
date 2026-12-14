@@ -17,7 +17,8 @@ void main() {
   Task taskOf(PlannedReminder reminder) => workspace.tasks.firstWhere((task) => task.id == reminder.taskId);
 
   test('reminders cover only my unfinished tasks with upcoming due dates', () {
-    final planned = planReminders(workspace, demoUserId, ReminderTiming.both, DateTime(2000));
+    final planned = planReminders(workspace, demoUserId, ReminderTiming.both, DateTime(2000))
+        .where((reminder) => reminder.taskId != null).toList();
     expect(planned, isNotEmpty);
     for (final reminder in planned) {
       final task = taskOf(reminder);
@@ -33,8 +34,9 @@ void main() {
   });
 
   test('the day-before reminder comes a day earlier than the due-day one', () {
-    final before = planReminders(workspace, demoUserId, ReminderTiming.dayBefore, DateTime(2000));
-    final dueDay = planReminders(workspace, demoUserId, ReminderTiming.dueDay, DateTime(2000));
+    List<PlannedReminder> tasksOnly(List<PlannedReminder> all) => all.where((r) => r.taskId != null).toList();
+    final before = tasksOnly(planReminders(workspace, demoUserId, ReminderTiming.dayBefore, DateTime(2000)));
+    final dueDay = tasksOnly(planReminders(workspace, demoUserId, ReminderTiming.dueDay, DateTime(2000)));
     expect(before.first.title, startsWith('Due tomorrow: '));
     expect(dueDay.first.title, startsWith('Due today: '));
     final due = taskOf(dueDay.first).dueDate!;
@@ -69,6 +71,39 @@ void main() {
     await sync.apply(const []);
     expect(platform.scheduled, isEmpty);
     expect(platform.permissionRequests, 1);
+  });
+
+  test('projects remind the people who work on them before, on, and after the due date', () {
+    final launch = workspace.project('launch')!;
+    final due = launch.dueDate!;
+    final planned = planReminders(workspace, demoUserId, ReminderTiming.both, DateTime(2000))
+        .where((reminder) => reminder.projectId == 'launch' && reminder.taskId == null).toList();
+    expect(planned.map((r) => r.title), [
+      'Project due tomorrow: Product launch',
+      'Project due today: Product launch',
+      'Project overdue: Product launch',
+    ]);
+    expect(planned.last.when, DateTime(due.year, due.month, due.day + 1, reminderHour));
+    expect(planned.first.body, endsWith('still open'));
+    expect(planned.first.route, '/projects/launch');
+
+    // Rania is a viewer on the launch project, so she gets no project reminders.
+    final viewer = planReminders(workspace, 'demo-rania', ReminderTiming.both, DateTime(2000));
+    expect(viewer.where((r) => r.projectId == 'launch' && r.taskId == null), isEmpty);
+    expect(planReminders(workspace, demoUserId, ReminderTiming.off, DateTime(2000))
+        .where((r) => r.taskId == null), isEmpty);
+  });
+
+  test('the morning summary lists projects with overdue work for the next week', () {
+    final now = DateTime.now();
+    final summaries = planReminders(workspace, demoUserId, ReminderTiming.off, now, overdueSummary: true);
+    expect(summaries, isNotEmpty);
+    expect(summaries.length, lessThanOrEqualTo(summaryDays));
+    expect(summaries.every((r) => r.title.startsWith('Overdue work in')), isTrue);
+    expect(summaries.every((r) => r.when.hour == reminderHour && r.when.isAfter(now)), isTrue);
+    // The website project is past its due date and has an overdue task.
+    expect(summaries.first.body, contains('Website refresh: 1 overdue'));
+    expect(planReminders(workspace, demoUserId, ReminderTiming.off, now), isEmpty);
   });
 
   test('tapping a reminder opens its task', () {

@@ -57,6 +57,8 @@ Json demoSeed(DateTime now) {
           'company_id': id == 'launch' ? 'northwind' : null,
           'branch_id': id == 'launch' ? 'riyadh' : null,
           'department_id': id == 'launch' ? 'marketing' : null,
+          // One project due soon, one already past its date.
+          'due_date': switch (id) { 'launch' => due(12), 'site' => due(-2), _ => null },
         },
     ],
     'project_members': [

@@ -54,6 +54,7 @@ class _ProjectEditorState extends ConsumerState<_ProjectEditor> {
   late String _company = widget.project?.companyId ?? widget.companyId ?? '';
   late String _branch = widget.project?.branchId ?? '';
   late String _department = widget.project?.departmentId ?? '';
+  late DateTime? _due = widget.project?.dueDate;
   bool _saving = false;
   String? _error;
 
@@ -65,6 +66,18 @@ class _ProjectEditorState extends ConsumerState<_ProjectEditor> {
   }
 
   String? _value(String id) => id.isEmpty ? null : id;
+
+  Future<void> _pickDue() async {
+    final today = calendarDay(DateTime.now());
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _due ?? today.add(const Duration(days: 14)),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2200, 12, 31),
+      helpText: 'Project due date',
+    );
+    if (mounted && selected != null) setState(() => _due = selected);
+  }
 
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
@@ -80,6 +93,7 @@ class _ProjectEditorState extends ConsumerState<_ProjectEditor> {
       if (project != null) {
         await actions.updateProject(project, name: _name.text.trim(), description: _description.text.trim());
       }
+      if (_due != project?.dueDate) await actions.setProjectDueDate(id, _due);
       if (placementChanged) {
         await actions.setProjectCompany(id,
           companyId: _value(_company), branchId: _value(_branch), departmentId: _value(_department));
@@ -127,6 +141,23 @@ class _ProjectEditorState extends ConsumerState<_ProjectEditor> {
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(labelText: 'Description (optional)', alignLabelWithHint: true),
+          ),
+          const SizedBox(height: 11),
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Due date (optional)', prefixIcon: Icon(Icons.event_outlined)),
+            child: Row(children: [
+              Expanded(child: Text(
+                _due == null ? 'No due date' : MaterialLocalizations.of(context).formatMediumDate(_due!),
+              )),
+              if (_due != null)
+                IconButton(
+                  tooltip: 'Clear due date',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: _saving ? null : () => setState(() => _due = null),
+                ),
+              TextButton(onPressed: _saving ? null : _pickDue, child: Text(_due == null ? 'Set' : 'Change')),
+            ]),
           ),
           if (companies.isNotEmpty) ...[
             const SizedBox(height: 11),

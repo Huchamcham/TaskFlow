@@ -48,9 +48,15 @@ The local seed includes `alex@taskflow.example` (owner), `sam@taskflow.example` 
 
 New Google accounts pick their own name the first time they sign in and start with their Google photo. Anyone can upload a profile photo from **Edit profile**; photos go to the public `avatars` storage bucket, where only the owner can add or remove theirs. Profile lists every account signed in on the device. Tap one to switch, use **Add account** to sign in to another, and **Sign out** to end the active session and move to the next saved account. Each saved account keeps its refresh token in the same device storage that Supabase uses for the active session.
 
-### Due-date reminders
+### Reminders
 
-The phone schedules reminders at 9 AM for unfinished tasks assigned to you that have a due date: the day before, on the day, or both (the default). Change it in **Profile → Notifications**. Tasks in review or done get no reminder, and tapping a reminder opens its task. Reminders follow the active account and update whenever the workspace syncs. They use inexact alarms, so they need no exact-alarm permission and may arrive a few minutes late. The app compiles against Android SDK 37, as `flutter_local_notifications` requires.
+The phone schedules reminders at 9 AM, with no server involved:
+
+- **Tasks:** for unfinished tasks assigned to you, the day before, on the due date, or both (the default). Tasks in review or done are skipped.
+- **Projects:** projects can have an optional due date (set it in **Edit project**). Owners and members are reminded the day before and on the day, and once more the day after if tasks are still open. Viewers are not reminded. The project list shows "Due Jan 15", or "Overdue since Jan 15" in red.
+- **Daily overdue summary:** each morning, which of your projects have overdue tasks or are past their due date. It is planned a week ahead and recalculated whenever the workspace changes.
+
+Change these in **Profile → Notifications**. Tapping a reminder opens its task or project, and the summary opens Insights. Reminders follow the active account and use inexact alarms, so they need no exact-alarm permission and may arrive a few minutes late. The app compiles against Android SDK 37, as `flutter_local_notifications` requires.
 
 ### Push notifications
 

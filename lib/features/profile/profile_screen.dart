@@ -191,7 +191,8 @@ class _RemindersCard extends ConsumerWidget {
         Text('Due date reminders', style: theme.textTheme.titleMedium),
         const SizedBox(height: 3),
         Text(
-          'For your tasks with a due date, at 9 AM. Tasks in review or done are skipped.',
+          'At 9 AM for your tasks and the projects you work on that have a due date. '
+          'Projects also remind you the day after their due date if tasks are still open.',
           style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 14),
@@ -204,9 +205,16 @@ class _RemindersCard extends ConsumerWidget {
               onSelected: (_) => tryAction(context, () => ref.read(reminderTimingProvider.notifier).select(option)),
             ),
         ]),
+        const SizedBox(height: 10),
+        const Divider(),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Daily overdue summary'),
+          subtitle: const Text('Each morning, which of your projects have overdue tasks.'),
+          value: ref.watch(overdueSummaryProvider).value ?? true,
+          onChanged: (on) => tryAction(context, () => ref.read(overdueSummaryProvider.notifier).select(on)),
+        ),
         if (ref.watch(pushBackendProvider) != null) ...[
-          const SizedBox(height: 10),
-          const Divider(),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Activity notifications'),

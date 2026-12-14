@@ -165,6 +165,28 @@ class _WorkspaceSummary extends StatelessWidget {
   }
 }
 
+/// "Due Jan 15", or "Overdue since Jan 15" in red while tasks are still open.
+class _ProjectDue extends StatelessWidget {
+  const _ProjectDue({required this.due, required this.open});
+  final DateTime due;
+  final int open;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final overdue = open > 0 && due.isBefore(calendarDay(DateTime.now()));
+    final color = overdue ? theme.colorScheme.error : theme.colorScheme.onSurfaceVariant;
+    final date = MaterialLocalizations.of(context).formatShortMonthDay(due);
+    return Row(children: [
+      Icon(overdue ? Icons.error_outline_rounded : Icons.event_outlined, size: 14, color: color),
+      const SizedBox(width: 4),
+      Flexible(child: Text(overdue ? 'Overdue since $date' : 'Due $date',
+        maxLines: 1, overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall?.copyWith(color: color, fontWeight: overdue ? FontWeight.w600 : null))),
+    ]);
+  }
+}
+
 class _ProjectCard extends StatelessWidget {
   const _ProjectCard({required this.project, required this.workspace});
 
@@ -196,6 +218,10 @@ class _ProjectCard extends StatelessWidget {
             Text(project.name, style: theme.textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 4),
             Text('$open open ${open == 1 ? 'task' : 'tasks'}  ·  $members ${members == 1 ? 'member' : 'members'}', style: TextStyle(color: palette.onSurfaceVariant)),
+            if (project.dueDate case final due?) ...[
+              const SizedBox(height: 2),
+              _ProjectDue(due: due, open: open),
+            ],
             if (placement != null) ...[
               const SizedBox(height: 2),
               Row(children: [
