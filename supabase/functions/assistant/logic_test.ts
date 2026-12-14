@@ -52,6 +52,30 @@ Deno.test("context covers active work and leaves out old or archived items", () 
   assert(!context.includes("| Old |"), "archived projects are left out");
 });
 
+Deno.test("every colleague is listed with where they work, even with no projects", () => {
+  const withCompany: Snapshot = {
+    ...snapshot,
+    profiles: [...snapshot.profiles, { id: "u-datti", full_name: "Datti" }],
+    companies: [{ id: "c1", name: "Jojo" }, { id: "c9", name: "Elsewhere" }],
+    branches: [{ id: "b1", company_id: "c1", name: "Riyadh" }],
+    departments: [{ id: "d1", company_id: "c1", name: "Design" }],
+    company_members: [
+      { company_id: "c1", user_id: me, role: "owner" },
+      { company_id: "c1", user_id: sam, role: "member" },
+      { company_id: "c1", user_id: "u-datti", role: "admin", branch_id: "b1", department_id: "d1", job_title: "Designer" },
+      { company_id: "c9", user_id: outsider, role: "member" },
+    ],
+    // Datti's company has no projects, so the old context left Datti out.
+    projects: snapshot.projects.map((p) => ({ ...p, company_id: null })),
+  };
+  const context = buildContext(withCompany, me, request);
+  assert(context.includes("u-datti | Datti | Jojo, admin, Riyadh, Design, Designer | none"), context);
+  assert(context.includes("Jojo | owner | Riyadh | Design"), "companies are described");
+  assert(context.includes("Rania | - | Launch (viewer)"), "project viewers are listed as viewers");
+  assert(!context.includes("Stranger"), "people in other companies stay private");
+  assert(context.includes("Houssam (you)"));
+});
+
 Deno.test("only valid suggestions the person could make themselves survive", () => {
   const proposals = validateProposals([
     { type: "create_task", project_id: "p1", section_id: "s1", title: "  Book   venue ", assignee_id: sam,

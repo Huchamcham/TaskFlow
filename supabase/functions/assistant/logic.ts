@@ -11,6 +11,8 @@ export interface Snapshot {
   tasks: Row[];
   company_members?: Row[];
   companies?: Row[];
+  branches?: Row[];
+  departments?: Row[];
 }
 
 export type Mode = "chat" | "summarize_project" | "breakdown_task";
@@ -124,11 +126,46 @@ export function buildContext(snapshot: Snapshot, userId: string, request: Assist
       .join(", ");
     lines.push(`${p.id} | ${p.name} | ${roleIn(snapshot, str(p.id), userId)} | ${sections}`);
   }
-  lines.push("", "PEOPLE (id | name)");
-  const people = new Set<string>();
+  // Companies the person belongs to, and everyone they work with: colleagues in those
+  // companies (even if they are on no project yet), and project members and viewers.
+  const myCompanies = (snapshot.company_members ?? []).filter((m) => m.user_id === userId).map((m) => str(m.company_id));
+  const companyName = (id: unknown) => str((snapshot.companies ?? []).find((c) => c.id === id)?.name) || "a company";
+  const branchName = (id: unknown) => str((snapshot.branches ?? []).find((b) => b.id === id)?.name);
+  const departmentName = (id: unknown) => str((snapshot.departments ?? []).find((d) => d.id === id)?.name);
+  if (myCompanies.length > 0) {
+    lines.push("", "COMPANIES (name | your role | branches | departments)");
+    for (const companyId of myCompanies) {
+      const mine = (snapshot.company_members ?? []).find((m) => m.company_id === companyId && m.user_id === userId);
+      const branches = (snapshot.branches ?? []).filter((b) => b.company_id === companyId).map((b) => str(b.name));
+      const departments = (snapshot.departments ?? []).filter((d) => d.company_id === companyId).map((d) => str(d.name));
+      lines.push(`${companyName(companyId)} | ${str(mine?.role)} | ${branches.join(", ") || "-"} | ${departments.join(", ") || "-"}`);
+    }
+  }
+
+  const people = new Set<string>([userId]);
+  for (const m of snapshot.company_members ?? []) {
+    if (myCompanies.includes(str(m.company_id))) people.add(str(m.user_id));
+  }
   for (const p of active) for (const id of assignable(snapshot, str(p.id))) people.add(id);
-  people.add(userId);
-  for (const id of people) lines.push(`${id} | ${nameOf(snapshot, id)}`);
+  for (const m of snapshot.project_members) if (activeIds.has(m.project_id)) people.add(str(m.user_id));
+  for (const t of shown) if (t.assignee_id) people.add(str(t.assignee_id));
+
+  lines.push("", "PEOPLE (id | name | companies: role, branch, department, job title | projects they are on)");
+  for (const id of people) {
+    const work = (snapshot.company_members ?? [])
+      .filter((m) => m.user_id === id && myCompanies.includes(str(m.company_id)))
+      .map((m) => [companyName(m.company_id), str(m.role), branchName(m.branch_id), departmentName(m.department_id),
+        str(m.job_title).trim()].filter(Boolean).join(", "))
+      .join("; ");
+    const projects = active
+      .filter((p) => roleIn(snapshot, str(p.id), id) !== null)
+      .map((p) => {
+        const role = roleIn(snapshot, str(p.id), id);
+        return role === "viewer" ? `${p.name} (viewer)` : str(p.name);
+      })
+      .join(", ");
+    lines.push(`${id} | ${nameOf(snapshot, id)}${id === userId ? " (you)" : ""} | ${work || "-"} | ${projects || "none"}`);
+  }
 
   lines.push("", "TASKS (id | project | section | title | status | assignee | due | priority | parent)");
   for (const t of shown) {
@@ -156,6 +193,8 @@ const RULES = `You are the assistant inside TaskFlow, a task manager for small t
 Answer only from the workspace data below. If something is not in the data, say you can't see it.
 Be brief and practical: short sentences, at most 8 bullet points, no markdown headings.
 Refer to tasks and people by name, never by id.
+Match names loosely: ignore capital letters, and treat a first name or a close spelling as that person.
+PEOPLE lists everyone the person works with, including colleagues who are on no project yet.
 
 You can suggest changes. The person reviews each one and taps to apply it; you never change anything yourself.
 Only suggest changes when the person asks for them, or when the mode below calls for them.
