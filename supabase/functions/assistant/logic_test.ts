@@ -76,6 +76,35 @@ Deno.test("every colleague is listed with where they work, even with no projects
   assert(context.includes("Houssam (you)"));
 });
 
+Deno.test("only company owners and admins get colleagues' workloads", () => {
+  const team: Snapshot = {
+    ...snapshot,
+    profiles: [...snapshot.profiles, { id: "u-datti", full_name: "Datti" }],
+    companies: [{ id: "c1", name: "Jojo" }],
+    company_members: [
+      { company_id: "c1", user_id: me, role: "owner" },
+      { company_id: "c1", user_id: sam, role: "member" },
+      { company_id: "c1", user_id: "u-datti", role: "admin" },
+    ],
+    tasks: [
+      ...snapshot.tasks,
+      { id: "t9", project_id: "p1", section_id: "s1", title: "Draw the logo", status: "in_progress",
+        assignee_id: "u-datti", due_date: "2026-12-05", priority: "high", parent_task_id: null },
+    ],
+  };
+  const owner = buildContext(team, me, request);
+  assert(owner.includes("may ask what these colleagues are working on: Sam Lee, Datti"), owner);
+  assert(owner.includes("Datti | 1 | 1 | Draw the logo (Launch, 2026-12-05)"), "workload with overdue count");
+
+  const admin = buildContext(team, "u-datti", request);
+  assert(admin.includes("WORKLOAD"), "admins see workloads too");
+
+  const member = buildContext(team, sam, request);
+  assert(member.includes("The person is not a company owner or admin."), member);
+  assert(member.includes("only a company owner or admin can ask about a colleague's work"));
+  assert(!member.includes("WORKLOAD"), "members get no workload summary");
+});
+
 Deno.test("only valid suggestions the person could make themselves survive", () => {
   const proposals = validateProposals([
     { type: "create_task", project_id: "p1", section_id: "s1", title: "  Book   venue ", assignee_id: sam,

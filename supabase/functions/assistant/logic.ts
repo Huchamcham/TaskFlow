@@ -88,6 +88,22 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 }
 
+const OTHERS_PRIVATE =
+  "If the person asks what anyone else is working on, or about another person's workload, tasks, or progress, " +
+  "say that only a company owner or admin can ask about a colleague's work, and do not list that person's tasks. " +
+  "Questions about the person's own work, about a project, or about a single task are always fine.";
+
+/** People whose work this person may ask about: colleagues in companies they own or administer. */
+export function managedPeople(snapshot: Snapshot, userId: string): Set<string> {
+  const members = snapshot.company_members ?? [];
+  const runs = new Set(members
+    .filter((m) => m.user_id === userId && (m.role === "owner" || m.role === "admin"))
+    .map((m) => str(m.company_id)));
+  return new Set(members
+    .filter((m) => runs.has(str(m.company_id)) && m.user_id !== userId)
+    .map((m) => str(m.user_id)));
+}
+
 /** A compact, line-based picture of the work the model may talk about. */
 export function buildContext(snapshot: Snapshot, userId: string, request: AssistantRequest): string {
   const active = snapshot.projects.filter((p) =>
@@ -165,6 +181,32 @@ export function buildContext(snapshot: Snapshot, userId: string, request: Assist
       })
       .join(", ");
     lines.push(`${id} | ${nameOf(snapshot, id)}${id === userId ? " (you)" : ""} | ${work || "-"} | ${projects || "none"}`);
+  }
+
+  // Only company owners and admins may ask what a colleague is working on, and only about
+  // people in the companies they run. Everyone can ask about their own work.
+  const managed = managedPeople(snapshot, userId);
+  lines.push("", "ASKING ABOUT SOMEONE'S WORK");
+  if (managed.size > 0) {
+    const names = [...managed].map((id) => nameOf(snapshot, id)).join(", ");
+    lines.push(`As a company owner or admin, the person may ask what these colleagues are working on: ${names}.`);
+    lines.push(OTHERS_PRIVATE);
+    lines.push("", "WORKLOAD (person | open tasks | overdue | open tasks as title (project, due date))");
+    for (const id of managed) {
+      const open = snapshot.tasks.filter((t) =>
+        t.assignee_id === id && t.status !== "done" &&
+        !snapshot.projects.find((p) => p.id === t.project_id)?.is_archived
+      ).sort((a, b) => (str(a.due_date) || "9999").localeCompare(str(b.due_date) || "9999"));
+      const overdue = open.filter((t) => str(t.due_date) !== "" && str(t.due_date) < request.today).length;
+      const listed = open.slice(0, 8)
+        .map((t) => `${str(t.title).replaceAll("|", "/")} (${projectName(t.project_id)}, ${str(t.due_date) || "no due date"})`)
+        .join("; ");
+      lines.push(`${nameOf(snapshot, id)} | ${open.length} | ${overdue} | ${listed || "nothing open"}${
+        open.length > 8 ? `; and ${open.length - 8} more` : ""
+      }`);
+    }
+  } else {
+    lines.push(`The person is not a company owner or admin. ${OTHERS_PRIVATE}`);
   }
 
   lines.push("", "TASKS (id | project | section | title | status | assignee | due | priority | parent)");
